@@ -130,11 +130,10 @@
       updateFound: "发现新版本：",
       updateNotOnNpm: "尚未发布至 npm（已核对 GitHub）",
       updateFailed: "检查更新失败",
-      portFallbackTag: "（冲突已自动回退）",
       portDialogTitle: "服务端口与网关连接",
       portDialogSub: "查看当前工作台回环服务状态，或修改 Magpie 网关地址。",
       gatewayUrlLabel: "Magpie 网关地址",
-      portCliTipLabel: "如需更换默认监听端口（遇冲突时后台也会自动顺延空闲端口）",
+      portCliTipLabel: "如需更换监听端口（在插件设置修改后重载插件即可生效）",
       portDialogFoot: "修改网关后将立即重新拉取 Magpie 模型列表。",
       saveAndTest: "保存并刷新模型",
       copy: "复制",
@@ -260,11 +259,10 @@
       updateFound: "Update available: ",
       updateNotOnNpm: "Not published on npm yet (checked GitHub)",
       updateFailed: "Update check failed",
-      portFallbackTag: " (auto-fallback)",
       portDialogTitle: "Service Port & Gateway",
       portDialogSub: "Inspect the local workbench listener or update the Magpie gateway URL.",
       gatewayUrlLabel: "Magpie Gateway URL",
-      portCliTipLabel: "To change the default port (busy ports automatically retry & fall back)",
+      portCliTipLabel: "To change the listening port (update plugin options and reload)",
       portDialogFoot: "Saving immediately refreshes the Magpie model catalog.",
       saveAndTest: "Save & Refresh",
       copy: "Copy",
@@ -342,15 +340,70 @@
     }
   }
 
-  // --- Provider Icons: Always prefer real provider/plugin icon first, then official brand SVGs ---
+  // --- Provider Icons: 100% synced from Magpie providers.json / icons/ / plugins, plus Magpie built-in slugs ---
   function renderProviderIcon(provider, modelRaw = "") {
     const realIcon = provider?.icon;
+    // On model rows, prefer model family icon for generic multi-model relays ONLY if no custom provider icon;
+    // on the left rail (modelRaw === ""), always show the provider's own synced icon first!
     if (typeof realIcon === "string" && /^(data:image\/|https:\/\/)/i.test(realIcon)) {
-      return `<img class="provider-img" src="${escapeHtml(realIcon)}" alt="">`;
+      if (!modelRaw) {
+        return `<img class="provider-img" src="${escapeHtml(realIcon)}" alt="">`;
+      }
+      // On model rows: if model clearly belongs to OpenAI/Claude/Gemini/DeepSeek show family icon like Magpie,
+      // otherwise show the provider's real icon
+      const fam = matchModelFamilySvg(modelRaw);
+      return fam || `<img class="provider-img" src="${escapeHtml(realIcon)}" alt="">`;
     }
-    const key = provider?.isGroup ? "group" : `${modelRaw} ${provider?.id || ""} ${provider?.name || ""}`;
+    if (typeof realIcon === "string" && realIcon.startsWith("slug:")) {
+      const slug = realIcon.slice(5);
+      if (modelRaw) {
+        const fam = matchModelFamilySvg(modelRaw);
+        if (fam) return fam;
+      }
+      return magpieSlugSvg(slug, provider?.name || provider?.id || "");
+    }
+    if (modelRaw && !provider?.isGroup) {
+      const fam = matchModelFamilySvg(modelRaw);
+      if (fam) return fam;
+    }
+    const key = provider?.isGroup ? "group" : `${provider?.id || ""} ${provider?.name || ""}`;
     return brandIconSvg(key, provider?.name || provider?.id || "");
   }
+
+  function magpieSlugSvg(slug, label = "") {
+    const s = String(slug || "").toLowerCase();
+    // Magpie's built-in "generic" provider cube icon (matches 反代理 / inferx)
+    if (s === "generic") {
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.8 20 7.4v9.2l-8 4.6-8-4.6V7.4l8-4.6Z"/><path d="M12 12 20 7.4M12 12 4 7.4M12 12v9.2"/></svg>`;
+    }
+    // Magpie's built-in "commandcode" ⌘ icon (matches Command Code)
+    if (s === "commandcode") {
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3"/></svg>`;
+    }
+    return brandIconSvg(s, label);
+  }
+
+  function matchModelFamilySvg(modelRaw) {
+    const m = String(modelRaw || "").toLowerCase();
+    if (m.includes("gpt") || m.includes("chatgpt") || /\bo[134]\b/.test(m)) {
+      return OPENAI_SVG;
+    }
+    if (m.includes("claude")) {
+      return CLAUDE_SVG;
+    }
+    if (m.includes("gemini")) {
+      return GEMINI_SVG;
+    }
+    if (m.includes("deepseek")) {
+      return DEEPSEEK_SVG;
+    }
+    return "";
+  }
+
+  const OPENAI_SVG = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M22.282 9.821a5.985 5.985 0 0 0-.516-4.91 6.046 6.046 0 0 0-6.51-2.9A6.065 6.065 0 0 0 4.981 4.18a5.985 5.985 0 0 0-3.998 2.9 6.046 6.046 0 0 0 .743 7.097 5.98 5.98 0 0 0 .51 4.911 6.051 6.051 0 0 0 6.515 2.9A5.985 5.985 0 0 0 13.26 24a6.056 6.056 0 0 0 5.772-4.206 5.99 5.99 0 0 0 3.997-2.9 6.056 6.056 0 0 0-.747-7.073zM13.26 22.43a4.476 4.476 0 0 1-2.876-1.04l.141-.081 4.779-2.758a.795.795 0 0 0 .392-.681v-6.737l2.02 1.168a.071.071 0 0 1 .038.052v5.583a4.504 4.504 0 0 1-4.494 4.494zM3.6 18.304a4.47 4.47 0 0 1-.535-3.014l.142.085 4.783 2.759a.771.771 0 0 0 .78 0l5.843-3.369v2.332a.08.08 0 0 1-.033.062L9.74 19.95a4.5 4.5 0 0 1-6.14-1.646zM2.34 7.896a4.485 4.485 0 0 1 2.366-1.973V11.6a.766.766 0 0 0 .388.676l5.815 3.355-2.02 1.168a.076.076 0 0 1-.071 0l-4.83-2.786A4.504 4.504 0 0 1 2.34 7.872zm16.597 3.855-5.833-3.387L15.119 7.2a.076.076 0 0 1 .071 0l4.83 2.791a4.494 4.494 0 0 1-.676 8.105v-5.678a.79.79 0 0 0-.407-.667zm2.01-3.023-.141-.085-4.774-2.782a.776.776 0 0 0-.785 0L9.409 9.23V6.897a.066.066 0 0 1 .028-.061l4.83-2.787a4.5 4.5 0 0 1 6.68 4.66zm-12.64 4.135-2.02-1.164a.08.08 0 0 1-.038-.057V6.075a4.5 4.5 0 0 1 7.375-3.453l-.142.08L8.704 5.46a.795.795 0 0 0-.393.681zm1.097-2.365 2.602-1.5 2.607 1.5v2.999l-2.597 1.5-2.607-1.5z"/></svg>`;
+  const CLAUDE_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="#D97757" stroke-width="2" stroke-linecap="round"><path d="M12 3v18M4.5 7.5l15 9M19.5 7.5l-15 9"/></svg>`;
+  const GEMINI_SVG = `<svg viewBox="0 0 24 24" fill="#4285F4"><path d="M12 2c.7 5.2 4.8 9.3 10 10-5.2.7-9.3 4.8-10 10-.7-5.2-4.8-9.3-10-10 5.2-.7 9.3-4.8 10-10Z"/></svg>`;
+  const DEEPSEEK_SVG = `<svg viewBox="0 0 24 24" fill="#4D6BFE"><path d="M19.8 10.6c-.8-2.9-3.6-5.1-7.4-5.1-4.3 0-7.6 2.8-8.4 6.5-.2.9.2 1.8.9 2.4 1.3 1.2 3.3 1.9 5.8 1.9 3.6 0 6.8-1.4 8.6-3.7.5-.6.7-1.3.5-2Zm-5.1-.1a1.1 1.1 0 1 1 0-2.2 1.1 1.1 0 0 1 0 2.2Z"/></svg>`;
 
   function brandIconSvg(key, label = "") {
     const k = String(key || "").toLowerCase();
@@ -358,34 +411,39 @@
     if (k === "group" || k === "auto") {
       return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="12" r="2.2"/><circle cx="18" cy="6" r="2.2"/><circle cx="18" cy="18" r="2.2"/><path d="M8.2 11.2 15.8 7M8.2 12.8 15.8 17"/></svg>`;
     }
-    // Official OpenAI 6-petal blossom knot
-    if (k.includes("codex") || k.includes("openai") || k.includes("gpt") || k.includes("chatgpt") || /\bo[134]\b/.test(k)) {
-      return `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M22.282 9.821a5.985 5.985 0 0 0-.516-4.91 6.046 6.046 0 0 0-6.51-2.9A6.065 6.065 0 0 0 4.981 4.18a5.985 5.985 0 0 0-3.998 2.9 6.046 6.046 0 0 0 .743 7.097 5.98 5.98 0 0 0 .51 4.911 6.051 6.051 0 0 0 6.515 2.9A5.985 5.985 0 0 0 13.26 24a6.056 6.056 0 0 0 5.772-4.206 5.99 5.99 0 0 0 3.997-2.9 6.056 6.056 0 0 0-.747-7.073zM13.26 22.43a4.476 4.476 0 0 1-2.876-1.04l.141-.081 4.779-2.758a.795.795 0 0 0 .392-.681v-6.737l2.02 1.168a.071.071 0 0 1 .038.052v5.583a4.504 4.504 0 0 1-4.494 4.494zM3.6 18.304a4.47 4.47 0 0 1-.535-3.014l.142.085 4.783 2.759a.771.771 0 0 0 .78 0l5.843-3.369v2.332a.08.08 0 0 1-.033.062L9.74 19.95a4.5 4.5 0 0 1-6.14-1.646zM2.34 7.896a4.485 4.485 0 0 1 2.366-1.973V11.6a.766.766 0 0 0 .388.676l5.815 3.355-2.02 1.168a.076.076 0 0 1-.071 0l-4.83-2.786A4.504 4.504 0 0 1 2.34 7.872zm16.597 3.855-5.833-3.387L15.119 7.2a.076.076 0 0 1 .071 0l4.83 2.791a4.494 4.494 0 0 1-.676 8.105v-5.678a.79.79 0 0 0-.407-.667zm2.01-3.023-.141-.085-4.774-2.782a.776.776 0 0 0-.785 0L9.409 9.23V6.897a.066.066 0 0 1 .028-.061l4.83-2.787a4.5 4.5 0 0 1 6.68 4.66zm-12.64 4.135-2.02-1.164a.08.08 0 0 1-.038-.057V6.075a4.5 4.5 0 0 1 7.375-3.453l-.142.08L8.704 5.46a.795.795 0 0 0-.393.681zm1.097-2.365 2.602-1.5 2.607 1.5v2.999l-2.597 1.5-2.607-1.5z"/></svg>`;
+    if (k.includes("codex") || k.includes("openai") || k.includes("gpt") || k.includes("chatgpt")) {
+      return OPENAI_SVG;
     }
-    // Anthropic / Claude
     if (k.includes("claude") || k.includes("anthropic")) {
-      return `<svg viewBox="0 0 24 24" fill="none" stroke="#D97757" stroke-width="2" stroke-linecap="round"><path d="M12 3v18M4.5 7.5l15 9M19.5 7.5l-15 9"/></svg>`;
+      return CLAUDE_SVG;
     }
-    // Google / Gemini
     if (k.includes("gemini") || k.includes("google")) {
-      return `<svg viewBox="0 0 24 24" fill="#4285F4"><path d="M12 2c.7 5.2 4.8 9.3 10 10-5.2.7-9.3 4.8-10 10-.7-5.2-4.8-9.3-10-10 5.2-.7 9.3-4.8 10-10Z"/></svg>`;
+      return GEMINI_SVG;
     }
-    // DeepSeek
     if (k.includes("deepseek")) {
-      return `<svg viewBox="0 0 24 24" fill="none" stroke="#4D6BFE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 13c1.5-4.5 6.5-7 11.5-5.5 2.5.8 4.2 2.4 4.8 4.2-2 .8-3.8.5-5.3-.5-.8 2.4-2.8 4.3-5.8 4.6-2.2.2-4-.6-5.2-2.8Z"/><circle cx="14.5" cy="10.5" r="1.1" fill="#4D6BFE"/></svg>`;
+      return DEEPSEEK_SVG;
     }
-    // Qwen / Qoder
-    if (k.includes("qoder") || k.includes("qwen")) {
-      return `<svg viewBox="0 0 24 24" fill="none" stroke="#615CED" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="11.5" cy="11.5" r="6.5"/><path d="m16.2 16.2 3.8 3.8"/></svg>`;
+    if (k.includes("commandcode")) {
+      return magpieSlugSvg("commandcode");
     }
-    // Zhipu / GLM / ZCode
+    // ZCode: black rounded square with crisp white Z (matches Magpie Screenshot 2)
     if (k.includes("zcode") || k.includes("glm")) {
-      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6h14L5 18h14"/></svg>`;
+      return `<svg viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" rx="5" fill="#18181b"/><path d="M7.5 8h9L7.5 16h9" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
     }
-    // Single-character crisp avatar for custom user providers with no icon
-    const clean = (label || key || "M").replace(/[^A-Za-z0-9\u4e00-\u9fff]/g, "");
-    const initial = (clean.slice(0, 1) || "M").toUpperCase();
-    return `<span class="rail-mono">${escapeHtml(initial)}</span>`;
+    // WorkBuddy: emerald rounded square with white W mark (matches Magpie Screenshot 2)
+    if (k.includes("workbuddy")) {
+      return `<svg viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" rx="5" fill="#16a34a"/><path d="M6.5 8.5 9 15.5l3-5 3 5 2.5-7" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    }
+    // Qoder: solid dark circle with crisp white Q aperture (matches Magpie Screenshot 2)
+    if (k.includes("qoder") || k.includes("qwen")) {
+      return `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5" fill="#18181b"/><circle cx="11.5" cy="11.5" r="4" fill="none" stroke="#fff" stroke-width="2.1"/><path d="m14.5 14.5 2.6 2.6" stroke="#fff" stroke-width="2.1" stroke-linecap="round"/></svg>`;
+    }
+    // Trae: dark rounded visor with 2 crisp eyes (matches Magpie Screenshot 2)
+    if (k.includes("trae")) {
+      return `<svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="4.5" fill="#18181b"/><rect x="6.5" y="9" width="3.5" height="6" rx="1" fill="#fff"/><rect x="14" y="9" width="3.5" height="6" rx="1" fill="#fff"/></svg>`;
+    }
+    // Generic fallback cube (matching Magpie's default custom provider icon)
+    return magpieSlugSvg("generic", label);
   }
 
   const ICON_ALL = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg>`;
@@ -639,15 +697,8 @@
     closeAllCustomSelects();
     const h = healthState || {};
     const activePort = h.port || Number(location.port) || 43881;
-    const reqPort = h.requestedPort || activePort;
     const gw = h.gatewayUrl || "http://127.0.0.1:3425";
-    const statusText = h.portFallback
-      ? lang === "zh"
-        ? `原端口 ${reqPort} 被占用，已自动回退到空闲端口 ${activePort}`
-        : `Port ${reqPort} was busy; automatically running on fallback port ${activePort}`
-      : lang === "zh"
-        ? `正常监听中`
-        : `Listening normally`;
+    const statusText = lang === "zh" ? "正常监听中" : "Listening normally";
     $("port-status-box").innerHTML = `
       <div><strong>${lang === "zh" ? "当前工作台地址" : "Workbench URL"}：</strong><code>http://127.0.0.1:${escapeHtml(String(activePort))}/workbench</code></div>
       <div><strong>${lang === "zh" ? "状态" : "Status"}：</strong><span>${escapeHtml(statusText)}</span></div>
@@ -2018,8 +2069,8 @@
     if (verEl && h.version) verEl.textContent = `v${h.version}`;
     if (licEl && h.license) licEl.textContent = h.license;
     if (portEl && h.port) {
-      portEl.textContent = h.portFallback ? `${h.port}${t("portFallbackTag")}` : String(h.port);
-      portEl.classList.toggle("warn", Boolean(h.portFallback));
+      portEl.textContent = String(h.port);
+      portEl.classList.remove("warn");
     }
     if (npmLink && h.npmUrl) npmLink.href = h.npmUrl;
     if (srcLink && h.repoUrl) srcLink.href = h.repoUrl;

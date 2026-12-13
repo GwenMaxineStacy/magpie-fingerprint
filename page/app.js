@@ -26,6 +26,9 @@
       saved: "已保存设置。",
       saveFailed: "保存失败，请稍后重试（选项限频每秒一次）。",
       providersReady: "已读取 Magpie 提供商：",
+      checkingService: "正在核验本地检测服务…",
+      portInUseOther: "当前端口已被其他程序占用，请在下方更换端口并保存设置后重载插件。",
+      serviceNotRunning: "未检测到模型指纹检测服务（端口被占用或服务未启动），请更换端口或在 Magpie 插件页重新启用本插件。",
     },
     en: {
       title: "Model Fingerprint",
@@ -48,14 +51,19 @@
       saved: "Settings saved.",
       saveFailed: "Failed to save (options are throttled to once per second).",
       providersReady: "Magpie providers read: ",
+      checkingService: "Verifying local workbench service…",
+      portInUseOther: "This port is occupied by another program. Pick a different port below, save, and reload the plugin.",
+      serviceNotRunning: "Workbench service did not answer on this port (port in use or service stopped). Pick another port below or toggle the plugin in Magpie.",
     },
   };
+
+  const EXPECTED_PLUGIN = "magpie-fingerprint";
+  const EXPECTED_SIGNATURE = "magpie-fingerprint-workbench-v1";
 
   let lang = "zh";
   let dark = false;
   let savedOptions = {};
-  let providerMap = {};
-  let providerIconMap = {};
+  let providerCount = 0;
 
   function pickLang(raw) {
     return String(raw || "").toLowerCase().startsWith("zh") ? "zh" : "en";
@@ -112,14 +120,12 @@
     return tokens;
   }
 
-  function encodeHashContext() {
+  function encodeThemeHash() {
+    // Only non-sensitive theme tokens & language; never put provider lists or user data in URL hash.
     const payload = {
       lang,
       dark,
       tokens: collectThemeTokens(),
-      providers: providerMap,
-      providerIcons: providerIconMap,
-      shellUrl: location.href.split("#")[0].split("?")[0] + "?settings=1",
     };
     const json = JSON.stringify(payload);
     const bytes = new TextEncoder().encode(json);
@@ -128,11 +134,60 @@
     return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   }
 
-  function navigateToWorkbench() {
-    const target = new URL(serviceBaseUrl() + "/workbench");
+  /**
+   * Verify that the configured loopback port is actually answered by magpie-fingerprint
+   * before navigating. Distinguishes:
+   *  - "ok": confirmed magpie-fingerprint identity
+   *  - "other": port responded, but NOT with magpie-fingerprint's plugin id + signature
+   *  - "unreachable": connection refused / timed out
+   *  - "csp_blocked": sandbox connect-src 'none' prevented preflight fetch
+   */
+  async function verifyPluginService(baseUrl) {
+    let cspBlocked = false;
+    const onViolation = (ev) => {
+      if (String(ev.violatedDirective || ev.effectiveDirective || "").includes("connect-src")) {
+        cspBlocked = true;
+      }
+    };
+    document.addEventListener("securitypolicyviolation", onViolation);
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 1800);
+    try {
+      const res = await fetch(`${baseUrl}/api/identity`, {
+        method: "GET",
+        cache: "no-store",
+        signal: ctrl.signal,
+      });
+      if (!res.ok) return { status: "other" };
+      const data = await res.json().catch(() => null);
+      if (data && data.plugin === EXPECTED_PLUGIN && data.signature === EXPECTED_SIGNATURE) {
+        return { status: "ok" };
+      }
+      return { status: "other" };
+    } catch {
+      return { status: cspBlocked ? "csp_blocked" : "unreachable" };
+    } finally {
+      clearTimeout(timer);
+      document.removeEventListener("securitypolicyviolation", onViolation);
+    }
+  }
+
+  async function navigateToWorkbench() {
+    const base = serviceBaseUrl();
+    setStatus("checkingService", false);
+    const probe = await verifyPluginService(base);
+    if (probe.status === "other") {
+      setStatus("portInUseOther", true);
+      return;
+    }
+    if (probe.status === "unreachable") {
+      setStatus("serviceNotRunning", true);
+      return;
+    }
+    const target = new URL(base + "/workbench");
     target.searchParams.set("lang", lang);
     target.searchParams.set("theme", dark ? "dark" : "light");
-    target.hash = "ctx=" + encodeHashContext();
+    target.hash = "ctx=" + encodeThemeHash();
     location.assign(target.href);
   }
 
@@ -144,8 +199,7 @@
     });
     $("service-url").textContent = serviceBaseUrl();
     $("gateway-url").textContent = gatewayUrl();
-    const count = Object.keys(providerMap).length;
-    $("provider-summary").textContent = count > 0 ? `${dict.providersReady}${count}` : "";
+    $("provider-summary").textContent = providerCount > 0 ? `${dict.providersReady}${providerCount}` : "";
   }
 
   function setStatus(key, isError = false) {
@@ -214,15 +268,7 @@
       try {
         const provs = await magpie.read("providers:list");
         const list = Array.isArray(provs) ? provs : Array.isArray(provs?.providers) ? provs.providers : [];
-        for (const p of list) {
-          const id = String(p?.id || p?.key || "").trim();
-          const name = String(p?.name || p?.label || p?.title || "").trim();
-          if (id && name) providerMap[id] = name;
-          const icon = String(p?.icon || p?.iconUrl || p?.logo || "").trim();
-          if (id && icon && icon.length <= 4096 && /^(https:\/\/|data:image\/)/i.test(icon)) {
-            providerIconMap[id] = icon;
-          }
-        }
+        providerCount = list.length;
       } catch {
         // providers:list optional; workbench still fetches /v1/models directly
       }

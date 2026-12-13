@@ -562,18 +562,26 @@ describe("loopback server security, SSE & scheduler", () => {
     scheduler.stop();
   });
 
-  test("plugin index.mjs server() starts idempotently and stops cleanly", async () => {
+  test("plugin index.mjs server() starts idempotently, serves /api/identity, and stops cleanly", async () => {
     const dir = makeTempDir();
     const testPort = 43481;
     await pluginEntry.server({}, { port: testPort, dataDir: dir });
     expect(pluginInternal.getPort()).toBe(testPort);
     const tok = pluginInternal.getToken();
+
+    // Public identity probe verifies plugin id & signature before navigation
+    const idRes = await localFetch(`http://127.0.0.1:${testPort}/api/identity`);
+    expect(idRes.status).toBe(200);
+    const idJson = await idRes.json();
+    expect(idJson.plugin).toBe("magpie-fingerprint");
+    expect(idJson.signature).toBe("magpie-fingerprint-workbench-v1");
+
     const res = await localFetch(`http://127.0.0.1:${testPort}/api/health`, {
       headers: { [TOKEN_HEADER]: tok },
     });
     expect(res.status).toBe(200);
     const health = await res.json();
-    expect(health.portFallback).toBe(false);
+    expect(health.plugin).toBe("magpie-fingerprint");
     expect(health.license).toBe("MIT");
     const iconRes = await localFetch(`http://127.0.0.1:${testPort}/icon.svg`);
     expect(iconRes.status).toBe(200);
@@ -585,7 +593,7 @@ describe("loopback server security, SSE & scheduler", () => {
     expect(pluginInternal.getPort()).toBeNull();
   });
 
-  test("plugin index.mjs falls back automatically when requested port is occupied", async () => {
+  test("plugin index.mjs fails cleanly without binding undeclared fallback ports when port is occupied", async () => {
     const dir = makeTempDir();
     const blocker = Bun.serve({
       hostname: "127.0.0.1",
@@ -597,18 +605,8 @@ describe("loopback server security, SSE & scheduler", () => {
     try {
       const busyPort = blocker.port;
       await pluginEntry.server({}, { port: busyPort, dataDir: dir, _retryDelaysMs: [10] });
-      const actualPort = pluginInternal.getPort();
-      expect(actualPort).toBeGreaterThan(0);
-      expect(actualPort).not.toBe(busyPort);
-      const tok = pluginInternal.getToken();
-      const res = await localFetch(`http://127.0.0.1:${actualPort}/api/health`, {
-        headers: { [TOKEN_HEADER]: tok },
-      });
-      expect(res.status).toBe(200);
-      const health = await res.json();
-      expect(health.portFallback).toBe(true);
-      expect(health.requestedPort).toBe(busyPort);
-      expect(health.port).toBe(actualPort);
+      expect(pluginInternal.getPort()).toBeNull();
+      expect(pluginInternal.getLastError()).toContain("already in use");
     } finally {
       pluginInternal.stop();
       blocker.stop(true);
