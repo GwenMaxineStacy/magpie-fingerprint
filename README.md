@@ -34,7 +34,7 @@ Magpie 模型指纹检测页面插件，基于开源 [`lmfpd-sdk`](https://githu
 - **读取与网络访问清单**：
   - `magpie.permissions: ["providers:list"]`；
   - 本机 Magpie 网关 `http://127.0.0.1:3425/v1/models` 以及发起的检测请求（**检测与后台定时体检均会消耗对应提供商额度**）；
-  - 本机 Magpie 配置目录中的 `providers.json`、`plugin-providers.json`（**仅只读解析 `id` / `name` / `icon` 元数据，绝不读取密钥或账号字段**）、`icons/` 图标目录及已安装插件 `package.json` 的 `magpie.icon`，用于在模型选择器中同步真实提供商图标；
+  - 本机 Magpie 配置目录中的 `plugin-providers.json`（不含密钥，仅取 `id` / `name` / `icon`）及已安装插件 `package.json` 的 `magpie.icon`，用于在模型选择器中显示提供商图标（**绝不读取 `providers.json` 或任何密钥/账号文件**）；
   - 外部模式下用户主动填写的 `baseUrl` 与 `apiKey`（手动检测仅内存使用不落盘，结果日志与导出经 `stripSecrets` 脱敏）；
   - 默认在每次检测前以 `GET` 从 `https://lm.ikale.io/data/`（备用 `https://cdn.jsdmirror.com/npm/lmfpd-data@latest/`）拉取 Dubias 参考库（不携带任何用户数据，可在设置中关闭或改用本地离线目录）；
   - 仅在用户主动点击「检查」按钮时访问 `registry.npmjs.org` 与 `api.github.com` 核对新版本；点击底部 `npm ↗` / `源码 ↗` 时仅允许用系统默认浏览器打开固定的 npm 与 GitHub 仓库地址（严格枚举白名单，不接受任意 URL）。
