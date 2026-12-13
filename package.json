@@ -59,7 +59,7 @@
       "providers:list"
     ],
     "options": {
-      "port": 3481,
+      "port": 43881,
       "gatewayUrl": "http://127.0.0.1:3425"
     },
     "page": {
@@ -71,7 +71,7 @@
       "file": "page/index.html",
       "icon": "page/icon.svg",
       "service": {
-        "port": 3481,
+        "port": 43881,
         "option": "port"
       }
     }

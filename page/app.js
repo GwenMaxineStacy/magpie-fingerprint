@@ -1,5 +1,5 @@
 (() => {
-  const DEFAULT_PORT = 3481;
+  const DEFAULT_PORT = 43881;
   const DEFAULT_GATEWAY = "http://127.0.0.1:3425";
   const $ = (id) => document.getElementById(id);
   const stayOnShell = new URLSearchParams(location.search).has("settings");
@@ -13,7 +13,7 @@
       serviceAddr: "回环工作台地址",
       gatewayAddr: "Magpie 网关地址",
       settingsHeading: "插件端口与网关设置",
-      portLabel: "回环端口（1024–65535，默认 3481）",
+      portLabel: "回环端口（1024–65535，默认 43881）",
       gatewayLabel: "Magpie 网关地址（默认 http://127.0.0.1:3425）",
       saveOptions: "保存设置",
       randomPort: "端口被占？随机换一个",
@@ -35,7 +35,7 @@
       serviceAddr: "Loopback Workbench",
       gatewayAddr: "Magpie Gateway",
       settingsHeading: "Plugin Port & Gateway Options",
-      portLabel: "Loopback port (1024–65535, default 3481)",
+      portLabel: "Loopback port (1024–65535, default 43881)",
       gatewayLabel: "Magpie gateway URL (default http://127.0.0.1:3425)",
       saveOptions: "Save Settings",
       randomPort: "Port busy? Pick random",
