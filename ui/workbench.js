@@ -138,6 +138,7 @@
       portDialogFoot: "修改网关后将立即重新拉取 Magpie 模型列表。",
       saveAndTest: "保存并刷新模型",
       copy: "复制",
+      close: "关闭",
       gatewaySavedOk: "网关地址已保存，已重新拉取模型列表。",
       targetDialogSub: "支持直接选择 Magpie 已接入提供商（免配密钥）或配置外部接口。",
       credMode: "密钥方式",
@@ -267,6 +268,7 @@
       portDialogFoot: "Saving immediately refreshes the Magpie model catalog.",
       saveAndTest: "Save & Refresh",
       copy: "Copy",
+      close: "Close",
       gatewaySavedOk: "Gateway saved and model catalog refreshed.",
       targetDialogSub: "Pick a connected Magpie provider directly (no key needed) or add an external API.",
       credMode: "Credential Mode",
@@ -479,7 +481,6 @@
     const wrap = document.createElement("div");
     wrap.className = "cselect";
     selectEl.parentNode.insertBefore(wrap, selectEl);
-    wrap.appendChild(selectEl);
 
     const trigger = document.createElement("button");
     trigger.type = "button";
@@ -493,8 +494,10 @@
     menu.setAttribute("role", "listbox");
     menu.hidden = true;
 
+    // Put trigger first so clicking enclosing <label> activates trigger cleanly
     wrap.appendChild(trigger);
     wrap.appendChild(menu);
+    wrap.appendChild(selectEl);
 
     const labelEl = trigger.querySelector(".cselect-label");
     const protoDesc = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value");
@@ -518,21 +521,35 @@
       if (except === menu) return;
       if (!menu.hidden) {
         menu.hidden = true;
-        menu.classList.remove("open-up");
         trigger.setAttribute("aria-expanded", "false");
       }
     }
     customSelectClosers.add(closeMenu);
 
+    function positionMenu() {
+      const rect = trigger.getBoundingClientRect();
+      const minW = Math.max(rect.width, 130);
+      menu.style.minWidth = `${Math.round(minW)}px`;
+      menu.style.left = `${Math.round(Math.max(8, Math.min(rect.left, window.innerWidth - minW - 8)))}px`;
+      const estH = Math.min(240, Math.max(44, selectEl.options.length * 33 + 12));
+      const spaceBelow = window.innerHeight - rect.bottom - 10;
+      if (spaceBelow < estH && rect.top > spaceBelow) {
+        const topPos = Math.max(8, rect.top - estH - 5);
+        menu.style.top = `${Math.round(topPos)}px`;
+        menu.style.maxHeight = `${Math.round(Math.min(240, rect.top - 13))}px`;
+      } else {
+        menu.style.top = `${Math.round(rect.bottom + 5)}px`;
+        menu.style.maxHeight = `${Math.round(Math.min(240, Math.max(100, spaceBelow)))}px`;
+      }
+    }
+
     function openMenu() {
+      closePopover();
       closeAllCustomSelects(menu);
       renderMenu();
+      positionMenu();
       menu.hidden = false;
       trigger.setAttribute("aria-expanded", "true");
-      // Flip upward if menu would overflow viewport bottom
-      const rect = trigger.getBoundingClientRect();
-      const spaceBelow = window.innerHeight - rect.bottom;
-      menu.classList.toggle("open-up", spaceBelow < 180 && rect.top > 180);
     }
 
     trigger.addEventListener("click", (e) => {
@@ -543,10 +560,10 @@
     });
 
     menu.addEventListener("click", (e) => {
-      const optBtn = e.target.closest("button.cselect-opt");
-      if (!optBtn || optBtn.disabled) return;
       e.preventDefault();
       e.stopPropagation();
+      const optBtn = e.target.closest("button.cselect-opt");
+      if (!optBtn || optBtn.disabled) return;
       const val = optBtn.dataset.val;
       if (protoDesc.get.call(selectEl) !== val) {
         protoDesc.set.call(selectEl, val);
@@ -583,15 +600,43 @@
   }
 
   document.addEventListener("click", (e) => {
-    if (!e.target.closest(".cselect")) closeAllCustomSelects();
+    const path = e.composedPath ? e.composedPath() : [];
+    const insideSelect = path.some((n) => n?.classList?.contains?.("cselect")) || Boolean(e.target?.closest?.(".cselect"));
+    if (!insideSelect) closeAllCustomSelects();
   });
+
+  window.addEventListener("resize", () => closeAllCustomSelects());
+  document.addEventListener(
+    "scroll",
+    (e) => {
+      if (e.target?.classList?.contains?.("cselect-menu")) return;
+      closeAllCustomSelects();
+    },
+    true,
+  );
 
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") closeAllCustomSelects();
   });
 
+  // Allow clicking outside any modal dialog (on backdrop) to close it, matching Magpie
+  function bindDialogBackdropClose() {
+    document.querySelectorAll("dialog").forEach((dlg) => {
+      if (dlg.dataset.backdropBound) return;
+      dlg.dataset.backdropBound = "1";
+      dlg.addEventListener("click", (e) => {
+        if (e.target === dlg) {
+          closeAllCustomSelects();
+          dlg.close();
+        }
+      });
+    });
+  }
+
   // --- Navigation & Tabs ---
   function openPortDialog() {
+    closePopover();
+    closeAllCustomSelects();
     const h = healthState || {};
     const activePort = h.port || Number(location.port) || 43881;
     const reqPort = h.requestedPort || activePort;
@@ -659,6 +704,7 @@
       v.hidden = v.id !== `panel-${tab}`;
     });
     closePopover();
+    closeAllCustomSelects();
     if (tab === "schedule") loadScheduleAndTargets();
     if (tab === "history") {
       loadHistory();
@@ -756,6 +802,7 @@
   }
 
   function openPopover() {
+    closeAllCustomSelects();
     const pop = $("model-popover");
     pop.hidden = false;
     $("model-picker-trigger").setAttribute("aria-expanded", "true");
@@ -774,9 +821,18 @@
     else closePopover();
   });
 
+  // Never let clicks inside the popover (even if innerHTML re-renders and detaches e.target)
+  // bubble up and falsely trigger outside-click close!
+  $("model-popover").addEventListener("click", (e) => {
+    e.stopPropagation();
+  });
+
   document.addEventListener("click", (e) => {
     const anchor = $("magpie-mode-box");
-    if (!anchor.contains(e.target)) closePopover();
+    const path = e.composedPath ? e.composedPath() : [];
+    if (!path.includes(anchor) && !anchor.contains(e.target)) {
+      closePopover();
+    }
   });
 
   document.addEventListener("keydown", (e) => {
@@ -827,6 +883,7 @@
     const provs = catalog.providers || [];
     const rail = $("popover-rail");
     const listBox = $("popover-list");
+    const prevRailScroll = rail.scrollTop;
     const q = $("popover-filter").value.trim().toLowerCase();
 
     // Left vertical icon rail
@@ -844,6 +901,7 @@
       );
     }
     rail.innerHTML = railItems.join("");
+    rail.scrollTop = prevRailScroll;
 
     // Right grouped model list
     if (!provs.length) {
@@ -897,19 +955,38 @@
   }
 
   $("popover-rail").addEventListener("click", (e) => {
+    e.stopPropagation();
     const btn = e.target.closest("button[data-rail]");
     if (!btn) return;
-    railFilter = btn.dataset.rail;
+    const next = btn.dataset.rail;
+    railFilter = next === railFilter && next !== "__all__" ? "__all__" : next;
     renderPopover();
+    $("popover-list").scrollTop = 0;
   });
 
-  $("popover-filter").addEventListener("input", renderPopover);
+  $("popover-filter").addEventListener("input", () => {
+    renderPopover();
+    $("popover-list").scrollTop = 0;
+  });
+
+  $("popover-filter").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      const firstRow = $("popover-list").querySelector(".model-row[data-mid]");
+      if (firstRow) {
+        selectedModelId = firstRow.dataset.mid;
+        renderTrigger();
+        closePopover();
+      }
+    }
+  });
 
   $("popover-list").addEventListener("click", async (e) => {
+    e.stopPropagation();
     const starBtn = e.target.closest("button[data-star]");
     if (starBtn) {
-      e.stopPropagation();
       const mid = starBtn.dataset.star;
+      const prevListScroll = $("popover-list").scrollTop;
       try {
         const res = await apiFetch("/api/favorites/toggle", {
           method: "POST",
@@ -917,6 +994,7 @@
         });
         favorites = new Set(res.favorites || []);
         renderPopover();
+        $("popover-list").scrollTop = prevListScroll;
       } catch (err) {
         showMsg(err.message, "danger");
       }
@@ -1348,6 +1426,8 @@
   }
 
   async function openPrefsDialog() {
+    closePopover();
+    closeAllCustomSelects();
     $("prefs-msg").hidden = true;
     try {
       healthState = await apiFetch("/api/health");
@@ -1622,6 +1702,8 @@
   $("t-auth-type").addEventListener("change", syncTargetAuthFields);
 
   function openTargetDialog(item = null, forceMode = null) {
+    closePopover();
+    closeAllCustomSelects();
     $("target-error").hidden = true;
     $("t-id").value = item?.id || "";
     $("target-dialog-title").textContent = item
@@ -1892,6 +1974,7 @@
   (async () => {
     applyThemeAndLang();
     enhanceAllSelects();
+    bindDialogBackdropClose();
     try {
       if (
         (shellCtx?.providers && Object.keys(shellCtx.providers).length) ||
