@@ -2076,6 +2076,29 @@
     if (srcLink && h.repoUrl) srcLink.href = h.repoUrl;
   }
 
+  async function openAllowlistedLink(target, fallbackUrl) {
+    try {
+      await apiFetch("/api/open-link", { method: "POST", body: { target } });
+    } catch {
+      try {
+        await navigator.clipboard.writeText(fallbackUrl);
+        showMsg(`${t("copied")} ${fallbackUrl}`);
+      } catch {
+        showMsg(fallbackUrl);
+      }
+    }
+  }
+
+  $("link-npm")?.addEventListener("click", (e) => {
+    e.preventDefault();
+    openAllowlistedLink("npm", $("link-npm").href);
+  });
+
+  $("link-source")?.addEventListener("click", (e) => {
+    e.preventDefault();
+    openAllowlistedLink("repo", $("link-source").href);
+  });
+
   $("btn-check-update")?.addEventListener("click", async () => {
     const btn = $("btn-check-update");
     const checkedEl = $("meta-checked-at");

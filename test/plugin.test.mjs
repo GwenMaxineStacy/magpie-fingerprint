@@ -612,4 +612,56 @@ describe("loopback server security, SSE & scheduler", () => {
       blocker.stop(true);
     }
   });
+
+  test("loopback /api/open-link only opens allowlisted npm/repo targets", async () => {
+    const dir = makeTempDir();
+    const store = createStore({ dataDir: dir });
+    const jobs = createJobManager({ store, runDetectionImpl: async () => ({ ok: true }) });
+    const scheduler = createScheduler({ store, jobs });
+    const opened = [];
+    const server = createLoopbackServer({
+      port: 0,
+      store,
+      jobs,
+      scheduler,
+      openExternalImpl: async (url) => {
+        opened.push(url);
+        return { opened: true, url };
+      },
+    });
+    server.start();
+    try {
+      const base = `http://127.0.0.1:${server.port}`;
+      const okRepo = await localFetch(`${base}/api/open-link`, {
+        method: "POST",
+        headers: { [TOKEN_HEADER]: server.token, "content-type": "application/json" },
+        body: JSON.stringify({ target: "repo" }),
+      });
+      expect(okRepo.status).toBe(200);
+      expect(opened).toEqual(["https://github.com/MyRemme/magpie-fingerprint"]);
+
+      const okNpm = await localFetch(`${base}/api/open-link`, {
+        method: "POST",
+        headers: { [TOKEN_HEADER]: server.token, "content-type": "application/json" },
+        body: JSON.stringify({ target: "npm" }),
+      });
+      expect(okNpm.status).toBe(200);
+      expect(opened).toEqual([
+        "https://github.com/MyRemme/magpie-fingerprint",
+        "https://www.npmjs.com/package/magpie-fingerprint",
+      ]);
+
+      const bad = await localFetch(`${base}/api/open-link`, {
+        method: "POST",
+        headers: { [TOKEN_HEADER]: server.token, "content-type": "application/json" },
+        body: JSON.stringify({ target: "https://evil.example" }),
+      });
+      expect(bad.status).toBe(400);
+      expect(opened.length).toBe(2);
+    } finally {
+      scheduler.stop();
+      jobs.stopAll();
+      server.stop();
+    }
+  });
 });

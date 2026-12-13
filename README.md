@@ -37,7 +37,7 @@ Magpie 模型指纹检测页面插件，基于开源 [`lmfpd-sdk`](https://githu
   - 本机 Magpie 配置目录中的 `providers.json`、`plugin-providers.json`（**仅只读解析 `id` / `name` / `icon` 元数据，绝不读取密钥或账号字段**）、`icons/` 图标目录及已安装插件 `package.json` 的 `magpie.icon`，用于在模型选择器中同步真实提供商图标；
   - 外部模式下用户主动填写的 `baseUrl` 与 `apiKey`（手动检测仅内存使用不落盘，结果日志与导出经 `stripSecrets` 脱敏）；
   - 默认在每次检测前以 `GET` 从 `https://lm.ikale.io/data/`（备用 `https://cdn.jsdmirror.com/npm/lmfpd-data@latest/`）拉取 Dubias 参考库（不携带任何用户数据，可在设置中关闭或改用本地离线目录）；
-  - 仅在用户主动点击「检查」按钮时访问 `registry.npmjs.org` 与 `api.github.com` 核对新版本。
+  - 仅在用户主动点击「检查」按钮时访问 `registry.npmjs.org` 与 `api.github.com` 核对新版本；点击底部 `npm ↗` / `源码 ↗` 时仅允许用系统默认浏览器打开固定的 npm 与 GitHub 仓库地址（严格枚举白名单，不接受任意 URL）。
 - **回环服务与端口**：本地工作台仅监听 `127.0.0.1:43881`（可在插件选项 `port` 中修改，若端口被占用会明确报错提示换端口，不会擅自绑定未声明端口），强制校验 `Host`、`Origin`（无通配符 CORS）与随机 `x-fp-token`；壳页跳转前通过 `/api/identity` 核验目标端口身份。
 - **独立数据目录**：不与 `@magpie-community/page-fingerprint` 共用目录，数据保存在本包专属的 `magpie-fingerprint/` 目录下（Windows 默认 `%LOCALAPPDATA%\magpie\magpie-fingerprint`，macOS/Linux 默认 `$XDG_CONFIG_HOME/magpie/magpie-fingerprint` 或 `~/.config/magpie/magpie-fingerprint`，包含 `targets.json`、`state.json`、`results.jsonl`）。
 - **边界限制**：不注册任何网关 middleware/hooks，不影响正在使用的 Agent；回环工作台仅支持桌面端 / 本机访问。
