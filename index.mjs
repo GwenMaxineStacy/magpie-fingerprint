@@ -47,7 +47,8 @@ function isPortBindError(err) {
 }
 
 function getGatewayUrl() {
-  return normalizeGatewayUrl(pluginOptions.gatewayUrl || DEFAULT_GATEWAY_URL);
+  const saved = activeStore?.getState?.()?.gatewayUrl;
+  return normalizeGatewayUrl(saved || pluginOptions.gatewayUrl || DEFAULT_GATEWAY_URL);
 }
 
 function writeRuntimeStatus(store, info) {

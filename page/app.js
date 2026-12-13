@@ -55,6 +55,7 @@
   let dark = false;
   let savedOptions = {};
   let providerMap = {};
+  let providerIconMap = {};
 
   function pickLang(raw) {
     return String(raw || "").toLowerCase().startsWith("zh") ? "zh" : "en";
@@ -117,6 +118,7 @@
       dark,
       tokens: collectThemeTokens(),
       providers: providerMap,
+      providerIcons: providerIconMap,
       shellUrl: location.href.split("#")[0].split("?")[0] + "?settings=1",
     };
     const json = JSON.stringify(payload);
@@ -216,6 +218,10 @@
           const id = String(p?.id || p?.key || "").trim();
           const name = String(p?.name || p?.label || p?.title || "").trim();
           if (id && name) providerMap[id] = name;
+          const icon = String(p?.icon || p?.iconUrl || p?.logo || "").trim();
+          if (id && icon && icon.length <= 4096 && /^(https:\/\/|data:image\/)/i.test(icon)) {
+            providerIconMap[id] = icon;
+          }
         }
       } catch {
         // providers:list optional; workbench still fetches /v1/models directly

@@ -278,7 +278,7 @@
       <div class="plugin-meta-grid">
         <div class="meta-cell">
           <span class="meta-label" data-t="metaVersion">版本</span>
-          <strong id="meta-version">v0.3.1</strong>
+          <strong id="meta-version">v0.3.2</strong>
         </div>
         <div class="meta-cell">
           <span class="meta-label" data-t="metaLicense">许可证</span>
@@ -483,6 +483,45 @@
         <button id="btn-download-export" class="secondary" type="button" data-t="downloadFile">下载文件</button>
       </div>
     </footer>
+  </dialog>
+
+  <!-- Port & Connection Dialog (in-page, never navigates away) -->
+  <dialog id="port-dialog">
+    <form method="dialog" id="port-form">
+      <div class="dialog-head">
+        <div>
+          <h2 data-t="portDialogTitle">服务端口与网关连接</h2>
+          <p data-t="portDialogSub">查看当前工作台回环服务状态，或修改 Magpie 网关地址。</p>
+        </div>
+        <button id="btn-close-port" class="icon-button" type="button" aria-label="Close">×</button>
+      </div>
+      <div class="dialog-body">
+        <div class="settings-section">
+          <div class="bank-info-box" id="port-status-box"></div>
+          <div class="fields" style="margin-top:12px">
+            <label>
+              <span data-t="gatewayUrlLabel">Magpie 网关地址</span>
+              <input id="port-gateway-input" type="url" placeholder="http://127.0.0.1:3425" spellcheck="false">
+            </label>
+            <label>
+              <span data-t="portCliTipLabel">如需更换默认监听端口（遇冲突时后台也会自动顺延空闲端口）</span>
+              <div class="inline-field">
+                <input id="port-cli-cmd" type="text" readonly spellcheck="false">
+                <button id="btn-copy-port-cmd" class="secondary small" type="button" data-t="copy">复制</button>
+              </div>
+            </label>
+          </div>
+          <p id="port-dialog-msg" class="inline-msg" hidden></p>
+        </div>
+      </div>
+      <footer>
+        <span id="port-dialog-foot" data-t="portDialogFoot">修改网关后将立即重新拉取 Magpie 模型列表。</span>
+        <div class="actions">
+          <button id="btn-cancel-port" class="secondary" type="button" data-t="cancel">关闭</button>
+          <button id="btn-save-port-gw" type="button" data-t="saveAndTest">保存并刷新模型</button>
+        </div>
+      </footer>
+    </form>
   </dialog>
 </body>
 </html>

@@ -131,6 +131,14 @@
       updateNotOnNpm: "尚未发布至 npm（已核对 GitHub）",
       updateFailed: "检查更新失败",
       portFallbackTag: "（冲突已自动回退）",
+      portDialogTitle: "服务端口与网关连接",
+      portDialogSub: "查看当前工作台回环服务状态，或修改 Magpie 网关地址。",
+      gatewayUrlLabel: "Magpie 网关地址",
+      portCliTipLabel: "如需更换默认监听端口（遇冲突时后台也会自动顺延空闲端口）",
+      portDialogFoot: "修改网关后将立即重新拉取 Magpie 模型列表。",
+      saveAndTest: "保存并刷新模型",
+      copy: "复制",
+      gatewaySavedOk: "网关地址已保存，已重新拉取模型列表。",
       targetDialogSub: "支持直接选择 Magpie 已接入提供商（免配密钥）或配置外部接口。",
       credMode: "密钥方式",
       envVarName: "环境变量名",
@@ -252,6 +260,14 @@
       updateNotOnNpm: "Not published on npm yet (checked GitHub)",
       updateFailed: "Update check failed",
       portFallbackTag: " (auto-fallback)",
+      portDialogTitle: "Service Port & Gateway",
+      portDialogSub: "Inspect the local workbench listener or update the Magpie gateway URL.",
+      gatewayUrlLabel: "Magpie Gateway URL",
+      portCliTipLabel: "To change the default port (busy ports automatically retry & fall back)",
+      portDialogFoot: "Saving immediately refreshes the Magpie model catalog.",
+      saveAndTest: "Save & Refresh",
+      copy: "Copy",
+      gatewaySavedOk: "Gateway saved and model catalog refreshed.",
       targetDialogSub: "Pick a connected Magpie provider directly (no key needed) or add an external API.",
       credMode: "Credential Mode",
       envVarName: "Environment Variable",
@@ -324,56 +340,50 @@
     }
   }
 
-  // --- Clean Vector Brand Icons (matching Magpie's monochrome / refined icon rail) ---
+  // --- Provider Icons: Always prefer real provider/plugin icon first, then official brand SVGs ---
+  function renderProviderIcon(provider, modelRaw = "") {
+    const realIcon = provider?.icon;
+    if (typeof realIcon === "string" && /^(data:image\/|https:\/\/)/i.test(realIcon)) {
+      return `<img class="provider-img" src="${escapeHtml(realIcon)}" alt="">`;
+    }
+    const key = provider?.isGroup ? "group" : `${modelRaw} ${provider?.id || ""} ${provider?.name || ""}`;
+    return brandIconSvg(key, provider?.name || provider?.id || "");
+  }
+
   function brandIconSvg(key, label = "") {
     const k = String(key || "").toLowerCase();
-    // OpenAI / Codex / GPT
-    if (k.includes("codex") || k.includes("openai") || k.includes("gpt") || k.includes("chatgpt")) {
-      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5a4.5 4.5 0 0 1 4.1 2.65 4.5 4.5 0 0 1 3.7 6.65 4.5 4.5 0 0 1-1.9 7.1 4.5 4.5 0 0 1-5.9.6 4.5 4.5 0 0 1-6.5-4.3A4.5 4.5 0 0 1 7.9 6.15 4.5 4.5 0 0 1 12 3.5Z"/><circle cx="12" cy="12" r="2.6"/></svg>`;
-    }
-    // DeepSeek
-    if (k.includes("deepseek")) {
-      return `<svg viewBox="0 0 24 24" fill="none" stroke="#4D6BFE" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 13c1.5-4.5 6.5-7 11.5-5.5 2.5.8 4.2 2.4 4.8 4.2-2 .8-3.8.5-5.3-.5-.8 2.4-2.8 4.3-5.8 4.6-2.2.2-4-.6-5.2-2.8Z"/><circle cx="14.5" cy="10.5" r="1" fill="#4D6BFE"/></svg>`;
-    }
-    // Anthropic / Claude
-    if (k.includes("claude") || k.includes("anthropic")) {
-      return `<svg viewBox="0 0 24 24" fill="none" stroke="#D97757" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M4.5 7.5l15 9M19.5 7.5l-15 9"/></svg>`;
-    }
-    // Gemini / Google
-    if (k.includes("gemini") || k.includes("google")) {
-      return `<svg viewBox="0 0 24 24" fill="none" stroke="#4285F4" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c.8 5 4 8.2 9 9-5 .8-8.2 4-9 9-.8-5-4-8.2-9-9 5-.8 8.2-4 9-9Z"/></svg>`;
-    }
-    // Routing Group
+    // Routing Group (matches Magpie's 3-node branch icon)
     if (k === "group" || k === "auto") {
       return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="12" r="2.2"/><circle cx="18" cy="6" r="2.2"/><circle cx="18" cy="18" r="2.2"/><path d="M8.2 11.2 15.8 7M8.2 12.8 15.8 17"/></svg>`;
     }
-    // Pixel
-    if (k.includes("pixel")) {
-      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><circle cx="16.75" cy="16.75" r="3.25" fill="var(--accent)" stroke="none"/></svg>`;
+    // Official OpenAI 6-petal blossom knot
+    if (k.includes("codex") || k.includes("openai") || k.includes("gpt") || k.includes("chatgpt") || /\bo[134]\b/.test(k)) {
+      return `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M22.282 9.821a5.985 5.985 0 0 0-.516-4.91 6.046 6.046 0 0 0-6.51-2.9A6.065 6.065 0 0 0 4.981 4.18a5.985 5.985 0 0 0-3.998 2.9 6.046 6.046 0 0 0 .743 7.097 5.98 5.98 0 0 0 .51 4.911 6.051 6.051 0 0 0 6.515 2.9A5.985 5.985 0 0 0 13.26 24a6.056 6.056 0 0 0 5.772-4.206 5.99 5.99 0 0 0 3.997-2.9 6.056 6.056 0 0 0-.747-7.073zM13.26 22.43a4.476 4.476 0 0 1-2.876-1.04l.141-.081 4.779-2.758a.795.795 0 0 0 .392-.681v-6.737l2.02 1.168a.071.071 0 0 1 .038.052v5.583a4.504 4.504 0 0 1-4.494 4.494zM3.6 18.304a4.47 4.47 0 0 1-.535-3.014l.142.085 4.783 2.759a.771.771 0 0 0 .78 0l5.843-3.369v2.332a.08.08 0 0 1-.033.062L9.74 19.95a4.5 4.5 0 0 1-6.14-1.646zM2.34 7.896a4.485 4.485 0 0 1 2.366-1.973V11.6a.766.766 0 0 0 .388.676l5.815 3.355-2.02 1.168a.076.076 0 0 1-.071 0l-4.83-2.786A4.504 4.504 0 0 1 2.34 7.872zm16.597 3.855-5.833-3.387L15.119 7.2a.076.076 0 0 1 .071 0l4.83 2.791a4.494 4.494 0 0 1-.676 8.105v-5.678a.79.79 0 0 0-.407-.667zm2.01-3.023-.141-.085-4.774-2.782a.776.776 0 0 0-.785 0L9.409 9.23V6.897a.066.066 0 0 1 .028-.061l4.83-2.787a4.5 4.5 0 0 1 6.68 4.66zm-12.64 4.135-2.02-1.164a.08.08 0 0 1-.038-.057V6.075a4.5 4.5 0 0 1 7.375-3.453l-.142.08L8.704 5.46a.795.795 0 0 0-.393.681zm1.097-2.365 2.602-1.5 2.607 1.5v2.999l-2.597 1.5-2.607-1.5z"/></svg>`;
     }
-    // Marvis / Tencent
-    if (k.includes("marvis") || k.includes("tencent")) {
-      return `<svg viewBox="0 0 24 24" fill="none" stroke="#0052D9" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 18V6l8 7 8-7v12"/></svg>`;
+    // Anthropic / Claude
+    if (k.includes("claude") || k.includes("anthropic")) {
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="#D97757" stroke-width="2" stroke-linecap="round"><path d="M12 3v18M4.5 7.5l15 9M19.5 7.5l-15 9"/></svg>`;
     }
-    // Doubao / ByteDance / Trae
-    if (k.includes("doubao") || k.includes("trae")) {
-      return `<svg viewBox="0 0 24 24" fill="none" stroke="#2B6CF6" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="14" rx="5"/><circle cx="9.5" cy="12" r="1.2" fill="#2B6CF6"/><circle cx="14.5" cy="12" r="1.2" fill="#2B6CF6"/></svg>`;
+    // Google / Gemini
+    if (k.includes("gemini") || k.includes("google")) {
+      return `<svg viewBox="0 0 24 24" fill="#4285F4"><path d="M12 2c.7 5.2 4.8 9.3 10 10-5.2.7-9.3 4.8-10 10-.7-5.2-4.8-9.3-10-10 5.2-.7 9.3-4.8 10-10Z"/></svg>`;
     }
-    // Qoder / Qwen
+    // DeepSeek
+    if (k.includes("deepseek")) {
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="#4D6BFE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 13c1.5-4.5 6.5-7 11.5-5.5 2.5.8 4.2 2.4 4.8 4.2-2 .8-3.8.5-5.3-.5-.8 2.4-2.8 4.3-5.8 4.6-2.2.2-4-.6-5.2-2.8Z"/><circle cx="14.5" cy="10.5" r="1.1" fill="#4D6BFE"/></svg>`;
+    }
+    // Qwen / Qoder
     if (k.includes("qoder") || k.includes("qwen")) {
-      return `<svg viewBox="0 0 24 24" fill="none" stroke="#615CED" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11.5" cy="11.5" r="6.5"/><path d="m16.2 16.2 3.8 3.8"/></svg>`;
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="#615CED" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="11.5" cy="11.5" r="6.5"/><path d="m16.2 16.2 3.8 3.8"/></svg>`;
     }
-    // ZCode / GLM
+    // Zhipu / GLM / ZCode
     if (k.includes("zcode") || k.includes("glm")) {
-      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6h14L5 18h14"/></svg>`;
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6h14L5 18h14"/></svg>`;
     }
-    // WorkBuddy / CodeArts / CommandCode
-    if (k.includes("workbuddy") || k.includes("codearts") || k.includes("commandcode")) {
-      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5.5l-3 13"/></svg>`;
-    }
-    // Fallback crisp monogram badge
-    const initials = (label || key || "M").replace(/[^A-Za-z0-9\u4e00-\u9fff]/g, "").slice(0, 2).toUpperCase() || "M";
-    return `<span class="rail-mono">${escapeHtml(initials)}</span>`;
+    // Single-character crisp avatar for custom user providers with no icon
+    const clean = (label || key || "M").replace(/[^A-Za-z0-9\u4e00-\u9fff]/g, "");
+    const initial = (clean.slice(0, 1) || "M").toUpperCase();
+    return `<span class="rail-mono">${escapeHtml(initial)}</span>`;
   }
 
   const ICON_ALL = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg>`;
@@ -454,8 +464,189 @@
     return data;
   }
 
+  // --- Magpie-Native Custom Select Popover (replaces every OS <select>) ---
+  const customSelectClosers = new Set();
+  function closeAllCustomSelects(exceptMenu = null) {
+    for (const closeFn of customSelectClosers) closeFn(exceptMenu);
+  }
+
+  function enhanceSelect(selectEl) {
+    if (!selectEl || selectEl.dataset.cselectBound) return;
+    selectEl.dataset.cselectBound = "1";
+    selectEl.classList.add("native-select-hidden");
+    selectEl.tabIndex = -1;
+
+    const wrap = document.createElement("div");
+    wrap.className = "cselect";
+    selectEl.parentNode.insertBefore(wrap, selectEl);
+    wrap.appendChild(selectEl);
+
+    const trigger = document.createElement("button");
+    trigger.type = "button";
+    trigger.className = "cselect-trigger";
+    trigger.setAttribute("aria-haspopup", "listbox");
+    trigger.setAttribute("aria-expanded", "false");
+    trigger.innerHTML = `<span class="cselect-label"></span><svg class="cselect-chevron" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`;
+
+    const menu = document.createElement("div");
+    menu.className = "cselect-menu";
+    menu.setAttribute("role", "listbox");
+    menu.hidden = true;
+
+    wrap.appendChild(trigger);
+    wrap.appendChild(menu);
+
+    const labelEl = trigger.querySelector(".cselect-label");
+    const protoDesc = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value");
+
+    function renderMenu() {
+      const opts = Array.from(selectEl.options);
+      const curVal = protoDesc.get.call(selectEl);
+      const selectedOpt = opts.find((o) => o.value === curVal) || opts[0];
+      labelEl.textContent = selectedOpt ? selectedOpt.textContent : "";
+      trigger.disabled = Boolean(selectEl.disabled);
+
+      menu.innerHTML = opts
+        .map((o) => {
+          const isSel = o.value === curVal;
+          return `<button type="button" class="cselect-opt" role="option" data-val="${escapeHtml(o.value)}" aria-selected="${String(isSel)}"${o.disabled ? " disabled" : ""}><span class="cselect-opt-text">${escapeHtml(o.textContent)}</span>${isSel ? `<span class="cselect-opt-check" aria-hidden="true">✓</span>` : ""}</button>`;
+        })
+        .join("");
+    }
+
+    function closeMenu(except = null) {
+      if (except === menu) return;
+      if (!menu.hidden) {
+        menu.hidden = true;
+        menu.classList.remove("open-up");
+        trigger.setAttribute("aria-expanded", "false");
+      }
+    }
+    customSelectClosers.add(closeMenu);
+
+    function openMenu() {
+      closeAllCustomSelects(menu);
+      renderMenu();
+      menu.hidden = false;
+      trigger.setAttribute("aria-expanded", "true");
+      // Flip upward if menu would overflow viewport bottom
+      const rect = trigger.getBoundingClientRect();
+      const spaceBelow = window.innerHeight - rect.bottom;
+      menu.classList.toggle("open-up", spaceBelow < 180 && rect.top > 180);
+    }
+
+    trigger.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (menu.hidden) openMenu();
+      else closeMenu();
+    });
+
+    menu.addEventListener("click", (e) => {
+      const optBtn = e.target.closest("button.cselect-opt");
+      if (!optBtn || optBtn.disabled) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const val = optBtn.dataset.val;
+      if (protoDesc.get.call(selectEl) !== val) {
+        protoDesc.set.call(selectEl, val);
+        selectEl.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+      renderMenu();
+      closeMenu();
+      trigger.focus();
+    });
+
+    selectEl.addEventListener("change", renderMenu);
+
+    // Intercept programmatic `.value = ...` so custom trigger always stays synced
+    Object.defineProperty(selectEl, "value", {
+      configurable: true,
+      get() {
+        return protoDesc.get.call(this);
+      },
+      set(v) {
+        protoDesc.set.call(this, v);
+        renderMenu();
+      },
+    });
+
+    // Observe dynamic option list / disabled changes
+    const obs = new MutationObserver(() => renderMenu());
+    obs.observe(selectEl, { childList: true, attributes: true, subtree: true, characterData: true });
+
+    renderMenu();
+  }
+
+  function enhanceAllSelects() {
+    document.querySelectorAll("select").forEach(enhanceSelect);
+  }
+
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest(".cselect")) closeAllCustomSelects();
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closeAllCustomSelects();
+  });
+
   // --- Navigation & Tabs ---
-  $("btn-settings").addEventListener("click", () => history.back());
+  function openPortDialog() {
+    const h = healthState || {};
+    const activePort = h.port || Number(location.port) || 43881;
+    const reqPort = h.requestedPort || activePort;
+    const gw = h.gatewayUrl || "http://127.0.0.1:3425";
+    const statusText = h.portFallback
+      ? lang === "zh"
+        ? `原端口 ${reqPort} 被占用，已自动回退到空闲端口 ${activePort}`
+        : `Port ${reqPort} was busy; automatically running on fallback port ${activePort}`
+      : lang === "zh"
+        ? `正常监听中`
+        : `Listening normally`;
+    $("port-status-box").innerHTML = `
+      <div><strong>${lang === "zh" ? "当前工作台地址" : "Workbench URL"}：</strong><code>http://127.0.0.1:${escapeHtml(String(activePort))}/workbench</code></div>
+      <div><strong>${lang === "zh" ? "状态" : "Status"}：</strong><span>${escapeHtml(statusText)}</span></div>
+    `;
+    $("port-gateway-input").value = gw;
+    $("port-cli-cmd").value = `magpie plugin options magpie-fingerprint '{"port":${activePort}}'`;
+    $("port-dialog-msg").hidden = true;
+    $("port-dialog").showModal();
+  }
+
+  $("btn-settings").addEventListener("click", openPortDialog);
+  $("btn-close-port")?.addEventListener("click", () => $("port-dialog").close());
+  $("btn-cancel-port")?.addEventListener("click", () => $("port-dialog").close());
+  $("btn-copy-port-cmd")?.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText($("port-cli-cmd").value);
+      const msg = $("port-dialog-msg");
+      msg.textContent = t("copied");
+      msg.className = "inline-msg";
+      msg.hidden = false;
+    } catch {
+      $("port-cli-cmd").select();
+    }
+  });
+  $("btn-save-port-gw")?.addEventListener("click", async () => {
+    const btn = $("btn-save-port-gw");
+    const msg = $("port-dialog-msg");
+    const rawGw = $("port-gateway-input").value.trim();
+    btn.disabled = true;
+    try {
+      const saved = await apiFetch("/api/settings", { method: "PUT", body: { gatewayUrl: rawGw } });
+      if (healthState) healthState.gatewayUrl = saved.gatewayUrl;
+      await loadMagpieCatalog();
+      msg.textContent = t("gatewaySavedOk");
+      msg.className = "inline-msg";
+      msg.hidden = false;
+    } catch (err) {
+      msg.textContent = err.message;
+      msg.className = "inline-msg danger";
+      msg.hidden = false;
+    } finally {
+      btn.disabled = false;
+    }
+  });
 
   $("main-tabs").addEventListener("click", async (e) => {
     const btn = e.target.closest("button[data-tab]");
@@ -609,7 +800,7 @@
     }
 
     const { provider, model } = found;
-    $("trigger-icon").innerHTML = brandIconSvg(provider.isGroup ? "group" : `${provider.id} ${model.rawModel}`, provider.name);
+    $("trigger-icon").innerHTML = renderProviderIcon(provider, model.rawModel);
     $("trigger-name").textContent = model.displayName;
     $("trigger-provider").textContent = provider.name;
     $("trigger-provider").hidden = false;
@@ -649,7 +840,7 @@
     const regulars = provs.filter((p) => !p.isGroup);
     for (const p of [...groups, ...regulars]) {
       railItems.push(
-        `<button type="button" class="rail-btn" data-rail="${escapeHtml(p.id)}" aria-selected="${String(railFilter === p.id)}" title="${escapeHtml(p.name)} (${p.models.length})">${brandIconSvg(p.isGroup ? "group" : p.id, p.name)}</button>`,
+        `<button type="button" class="rail-btn" data-rail="${escapeHtml(p.id)}" aria-selected="${String(railFilter === p.id)}" title="${escapeHtml(p.name)} (${p.models.length})">${renderProviderIcon(p)}</button>`,
       );
     }
     rail.innerHTML = railItems.join("");
@@ -679,12 +870,12 @@
         .map((m) => {
           const isFav = favorites.has(m.id);
           const isSelected = m.id === selectedModelId;
-          const iconKey = p.isGroup ? "group" : `${m.rawModel} ${p.id}`;
           return `
             <div class="model-row" role="option" data-mid="${escapeHtml(m.id)}" aria-selected="${String(isSelected)}">
-              <span class="icon-slot">${brandIconSvg(iconKey, p.name)}</span>
+              <span class="icon-slot">${renderProviderIcon(p, m.rawModel)}</span>
               <span class="model-row-name">${escapeHtml(m.displayName)}</span>
               <span class="magpie-chip ${p.isGroup ? "group" : ""}">${escapeHtml(p.isGroup ? t("viaGroup") : t("viaMagpie"))}</span>
+              ${isSelected ? `<span class="row-check" aria-hidden="true">✓</span>` : ""}
               <button type="button" class="star-btn" data-star="${escapeHtml(m.id)}" aria-pressed="${String(isFav)}" title="${isFav ? "取消收藏" : "收藏"}">
                 ${isFav ? ICON_STAR_FILLED : ICON_STAR}
               </button>
@@ -1700,11 +1891,18 @@
   // --- Bootstrap ---
   (async () => {
     applyThemeAndLang();
+    enhanceAllSelects();
     try {
-      if (shellCtx?.providers && Object.keys(shellCtx.providers).length) {
+      if (
+        (shellCtx?.providers && Object.keys(shellCtx.providers).length) ||
+        (shellCtx?.providerIcons && Object.keys(shellCtx.providerIcons).length)
+      ) {
         await apiFetch("/api/magpie/provider-names", {
           method: "POST",
-          body: { providers: shellCtx.providers },
+          body: {
+            providers: shellCtx.providers || {},
+            icons: shellCtx.providerIcons || {},
+          },
         }).catch(() => {});
       }
       healthState = await apiFetch("/api/health");
