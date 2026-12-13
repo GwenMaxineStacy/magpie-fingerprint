@@ -1,0 +1,76 @@
+{
+  "name": "magpie-fingerprint",
+  "version": "0.3.0",
+  "description": "Model fingerprint detection page plugin for Magpie powered by Dubias (lmfpd-sdk) — pick connected Magpie providers directly, 5-language challenges, downgrade alerts, and scheduled health checks.",
+  "type": "module",
+  "main": "./index.mjs",
+  "exports": "./index.mjs",
+  "files": [
+    "index.mjs",
+    "lib",
+    "page",
+    "ui",
+    "README.md",
+    "LICENSE",
+    "registry-entry.json"
+  ],
+  "keywords": [
+    "magpie",
+    "magpie-plugin",
+    "magpie-page",
+    "opencode",
+    "opencode-plugin",
+    "fingerprint",
+    "lmfpd",
+    "dubias",
+    "llm"
+  ],
+  "license": "MIT",
+  "author": "MyRemme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MyRemme/magpie-fingerprint.git"
+  },
+  "homepage": "https://github.com/MyRemme/magpie-fingerprint#readme",
+  "bugs": {
+    "url": "https://github.com/MyRemme/magpie-fingerprint/issues"
+  },
+  "engines": {
+    "bun": ">=1.4.4",
+    "node": ">=22"
+  },
+  "dependencies": {
+    "lmfpd-sdk": "^0.2.2"
+  },
+  "scripts": {
+    "test": "bun test test/"
+  },
+  "magpie": {
+    "name": "模型指纹检测 Fingerprint",
+    "summary": {
+      "zh": "基于 Dubias (lmfpd-sdk) 的模型指纹检测页：直选 Magpie 提供商与模型、5 语种数字挑战、同家族降级/跨家族替换告警与后台定时体检。",
+      "en": "LLM model fingerprint detection page for Magpie powered by Dubias (lmfpd-sdk): pick connected Magpie providers directly, 5-language challenges, downgrade/substitution alerts, and scheduled checks."
+    },
+    "icon": "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%235546e8'/%3E%3Cstop offset='100%25' stop-color='%232b7a78'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Cg transform='translate(14 14) scale(1.5)' fill='none' stroke='%23ffffff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4'/%3E%3Cpath d='M14 13.12c0 2.38 0 6.38-1 8.88'/%3E%3Cpath d='M17.29 21.02c.12-.6.43-2.3.5-3.02'/%3E%3Cpath d='M2 12a10 10 0 0 1 18-6'/%3E%3Cpath d='M2 16h.01'/%3E%3Cpath d='M21.8 16c.2-2 .131-5.354 0-6'/%3E%3Cpath d='M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2'/%3E%3Cpath d='M8.65 22c.21-.66.45-1.32.57-2'/%3E%3Cpath d='M9 6.8a6 6 0 0 1 9 5.2v2'/%3E%3C/g%3E%3C/svg%3E",
+    "permissions": [
+      "providers:list"
+    ],
+    "options": {
+      "port": 3481,
+      "gatewayUrl": "http://127.0.0.1:3425"
+    },
+    "page": {
+      "title": "Model Fingerprint",
+      "titles": {
+        "zh": "模型指纹检测",
+        "zh-TW": "模型指紋檢測"
+      },
+      "file": "page/index.html",
+      "icon": "page/icon.svg",
+      "service": {
+        "port": 3481,
+        "option": "port"
+      }
+    }
+  }
+}

@@ -1,0 +1,8 @@
+node_modules/
+bun.lock
+bun.lockb
+data/
+*.log
+*.tmp
+.DS_Store
+Thumbs.db

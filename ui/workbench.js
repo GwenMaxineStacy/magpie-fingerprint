@@ -1,0 +1,1702 @@
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const token = document.querySelector('meta[name="fp-token"]')?.content || "";
+  const urlParams = new URLSearchParams(location.search);
+
+  function parseHashContext() {
+    try {
+      const m = location.hash.match(/ctx=([A-Za-z0-9_-]+)/);
+      if (!m) return null;
+      const b64 = m[1].replace(/-/g, "+").replace(/_/g, "/");
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return JSON.parse(new TextDecoder().decode(bytes));
+    } catch {
+      return null;
+    }
+  }
+
+  const shellCtx = parseHashContext();
+  let lang = (shellCtx?.lang || urlParams.get("lang") || navigator.language || "zh")
+    .toLowerCase()
+    .startsWith("zh")
+    ? "zh"
+    : "en";
+  let theme =
+    (shellCtx && typeof shellCtx.dark === "boolean" ? (shellCtx.dark ? "dark" : "light") : null) ||
+    urlParams.get("theme") ||
+    (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+
+  if (shellCtx?.tokens && typeof shellCtx.tokens === "object") {
+    for (const [k, v] of Object.entries(shellCtx.tokens)) {
+      if (k.startsWith("--magpie-") && typeof v === "string") {
+        document.documentElement.style.setProperty(k, v);
+      }
+    }
+  }
+
+  let tokenAccepted = false;
+  let sourceMode = "magpie";
+  let targetDialogMode = "magpie";
+  let historySourceFilter = "all";
+  let catalog = { providers: [], totalModels: 0 };
+  let selectedModelId = "";
+  let railFilter = "__all__"; // '__all__' | '__fav__' | providerId
+  let favorites = new Set();
+  let quickCount = 3;
+  let quickThink = "low"; // 'low' | 'default'
+  let currentManualJob = null;
+  let currentAutoJob = null;
+  let cachedTargets = [];
+  let dpapiSupported = true;
+  let healthState = null;
+  let lastExportText = "";
+  let elapsedTimer = null;
+
+  const I18N = {
+    zh: {
+      title: "模型指纹检测",
+      tabDetect: "检测",
+      tabSchedule: "定时体检",
+      tabHistory: "历史",
+      prefs: "参考库与通知",
+      settings: "端口",
+      pickTarget: "选择检测目标",
+      modeMagpie: "Magpie",
+      modeExternal: "外部接口",
+      refreshProviders: "刷新列表",
+      providerLabel: "Magpie 提供商",
+      modelSelectLabel: "模型",
+      baseUrl: "Base URL",
+      apiKey: "API Key（仅本次内存使用，不落盘）",
+      claimedModel: "声称模型名",
+      protocol: "调用协议",
+      autoProbe: "探测",
+      advancedOptions: "高级选项（协议覆盖、精确 Effort、超时）",
+      effort: "精确 Effort 覆盖",
+      timeoutSec: "首字节超时（秒）",
+      startDetect: "开始检测",
+      startingDetect: "正在启动…",
+      detectingBtn: "检测中…",
+      cancel: "取消",
+      quickStd3: "标准 3 轮",
+      quickFast1: "快速 1 轮",
+      quickLowThink: "低思考",
+      quickDefThink: "默认思考",
+      pinToSchedule: "加入定时体检",
+      liveProgress: "样本进度",
+      resultHeading: "检测结论",
+      copySummary: "复制摘要",
+      rankingTitle: "候选模型排序（Top 10）",
+      challengesTitle: "多语种挑战题与原始数字序列",
+      diagnostics: "样本诊断与序列统计 JSON",
+      disclaimer:
+        "结果是基于 Dubias 参考库的封闭集合统计排序，不是模型身份证明。每次检测随机使用中/英/日/韩/法 5 语种数字挑战；Magpie 模式按所选 provider/model 经本机网关发出，不拦截 Agent 日常流量。",
+      scheduleHeading: "后台定时体检",
+      runAllNow: "全部体检一次",
+      cancelAuto: "取消",
+      addTarget: "添加目标",
+      enableScheduler: "启用后台定时体检（默认关闭）",
+      defaultInterval: "默认周期",
+      minProb: "置信度下限",
+      save: "保存",
+      targetsHeading: "体检清单",
+      historyHeading: "历史记录与前后对比",
+      filterAll: "全部",
+      filterManual: "手动",
+      filterAuto: "自动",
+      exportJson: "导出 JSON",
+      clearHistory: "清空",
+      prefsTitle: "参考库与告警设置",
+      prefsSub: "配置 Dubias 参考库更新策略、本地离线兜底目录与 Windows 桌面通知。",
+      bankSectionTitle: "Dubias 指纹参考库",
+      refreshBankNow: "立即联网更新",
+      checkOnlineLabel: "检测前优先联网检查最新参考库（断网自动回退本地缓存/离线目录）",
+      offlineDirLabel: "本地离线目录（可选，需含 unified_bank.json 与 shared_detector.bin）",
+      notifySectionTitle: "异常桌面告警",
+      testToast: "测试桌面通知",
+      toastEnabledLabel: "检出疑似降级、跨家族替换或非模型输出时发送 Windows 桌面通知（Toast）",
+      prefsFootNote: "在线失败时会自动无感回退本地缓存，不阻断检测。",
+      targetDialogSub: "支持直接选择 Magpie 已接入提供商（免配密钥）或配置外部接口。",
+      credMode: "密钥方式",
+      envVarName: "环境变量名",
+      dpapiKey: "API Key（当前用户 DPAPI 加密）",
+      targetAlias: "显示名称（可选）",
+      targetInterval: "体检周期",
+      targetEnabled: "参与定时体检",
+      targetFootNote: "Magpie 提供商目标无需单独存储 API Key。",
+      exportTitle: "导出脱敏 JSON",
+      exportSub: "不包含任何 API Key 或凭据密文。",
+      copyJson: "复制 JSON",
+      downloadFile: "下载文件",
+      verdict_match: "一致",
+      verdict_family_mismatch: "同家族异型号（疑似降级/变体）",
+      verdict_mismatch: "跨家族不一致（疑似模型替换）",
+      verdict_out_of_set: "库外模型（仅展示最接近参考）",
+      verdict_insufficient: "证据不足 / 不可判定",
+      verdict_not_model: "输出特征异常（疑似非大模型）",
+      verdict_error: "检测失败",
+      lang_zh: "中文",
+      lang_en: "英文",
+      lang_ja: "日文",
+      lang_ko: "韩文",
+      lang_fr: "法文",
+      viaMagpie: "经 magpie",
+      viaGroup: "路由组",
+      noProviders: "未从 Magpie 网关读取到可用提供商，请确认 Magpie 正在运行或切换「外部接口」。",
+      emptyFavs: "还没有星标收藏的模型。点击模型右侧 ☆ 即可收藏。",
+      noMatchFilter: "没有匹配的提供商或模型。",
+      emptyTargets: "还没有体检目标。可在「检测」页选好模型后点「加入定时体检」，或点右上角「添加目标」。",
+      emptyHistory: "暂无检测历史记录。",
+      pinnedOk: "已添加到定时体检清单。",
+      savedSchedule: "调度设置已保存。",
+      savedPrefs: "参考库与通知设置已保存。",
+      bankRefreshed: "参考库已更新：",
+      toastSent: "已发送 Windows 桌面测试通知。",
+      copied: "已复制到剪贴板。",
+      probing: "正在轻量探测可用协议…",
+      probeHit: "探测成功，已切换为：",
+      probeMiss: "未找到可用协议，请检查地址与密钥。",
+      running: "检测进行中，正在等待模型生成数字样本…",
+      cancelled: "已取消检测。",
+      respModelWarn: "上游响应体返回的 response_model 与声称不一致：",
+      magpieAuthTag: "Magpie",
+    },
+    en: {
+      title: "Model Fingerprint",
+      tabDetect: "Detect",
+      tabSchedule: "Schedule",
+      tabHistory: "History",
+      prefs: "Bank & Alerts",
+      settings: "Port",
+      pickTarget: "Select Target",
+      modeMagpie: "Magpie",
+      modeExternal: "External API",
+      refreshProviders: "Refresh",
+      providerLabel: "Magpie Providers",
+      modelSelectLabel: "Model",
+      baseUrl: "Base URL",
+      apiKey: "API Key (in-memory only)",
+      claimedModel: "Claimed Model",
+      protocol: "Protocol",
+      autoProbe: "Probe",
+      advancedOptions: "Advanced (protocol override, exact effort, timeout)",
+      effort: "Exact Effort Override",
+      timeoutSec: "First-byte Timeout (s)",
+      startDetect: "Start Detection",
+      startingDetect: "Starting…",
+      detectingBtn: "Detecting…",
+      cancel: "Cancel",
+      quickStd3: "Standard 3",
+      quickFast1: "Fast 1",
+      quickLowThink: "Low Think",
+      quickDefThink: "Default Think",
+      pinToSchedule: "Add to Schedule",
+      liveProgress: "Sample Progress",
+      resultHeading: "Verdict",
+      copySummary: "Copy Summary",
+      rankingTitle: "Candidate Ranking (Top 10)",
+      challengesTitle: "Multilingual Challenges & Raw Numbers",
+      diagnostics: "Diagnostics & Sequence Stats JSON",
+      disclaimer:
+        "Results are closed-set statistical rankings within the Dubias reference bank, not identity proof. Each round randomly draws from 5 languages (zh/en/ja/ko/fr) without intercepting agent traffic.",
+      scheduleHeading: "Scheduled Health Checks",
+      runAllNow: "Run All Now",
+      cancelAuto: "Cancel",
+      addTarget: "Add Target",
+      enableScheduler: "Enable scheduled checks (off by default)",
+      defaultInterval: "Default interval",
+      minProb: "Min probability",
+      save: "Save",
+      targetsHeading: "Targets",
+      historyHeading: "History & Diff",
+      filterAll: "All",
+      filterManual: "Manual",
+      filterAuto: "Auto",
+      exportJson: "Export JSON",
+      clearHistory: "Clear",
+      prefsTitle: "Reference Bank & Alert Settings",
+      prefsSub: "Configure online-first bank updates, offline fallback directory, and Windows Toast alerts.",
+      bankSectionTitle: "Dubias Reference Bank",
+      refreshBankNow: "Check Online Now",
+      checkOnlineLabel: "Check upstream latest bank before detection (auto-fallback offline)",
+      offlineDirLabel: "Local offline directory (unified_bank.json + shared_detector.bin)",
+      notifySectionTitle: "Desktop Anomaly Alerts",
+      testToast: "Test Toast",
+      toastEnabledLabel: "Send Windows desktop Toast when downgrade or substitution is detected",
+      prefsFootNote: "Offline fallback keeps detection working seamlessly without network.",
+      targetDialogSub: "Pick a connected Magpie provider directly (no key needed) or add an external API.",
+      credMode: "Credential Mode",
+      envVarName: "Environment Variable",
+      dpapiKey: "API Key (Windows DPAPI)",
+      targetAlias: "Display Alias (optional)",
+      targetInterval: "Interval",
+      targetEnabled: "Enabled for scheduled checks",
+      targetFootNote: "Magpie provider targets require no separate API key storage.",
+      exportTitle: "Export Sanitized JSON",
+      exportSub: "Contains zero API keys or secret ciphertexts.",
+      copyJson: "Copy JSON",
+      downloadFile: "Download",
+      verdict_match: "Consistent",
+      verdict_family_mismatch: "Same Family, Different Variant (Suspected Downgrade)",
+      verdict_mismatch: "Cross-Family Mismatch (Suspected Substitution)",
+      verdict_out_of_set: "Out-of-Set Model (Closest Reference Only)",
+      verdict_insufficient: "Insufficient Evidence / Inconclusive",
+      verdict_not_model: "Non-Model Output Suspected",
+      verdict_error: "Detection Failed",
+      lang_zh: "ZH",
+      lang_en: "EN",
+      lang_ja: "JA",
+      lang_ko: "KO",
+      lang_fr: "FR",
+      viaMagpie: "via magpie",
+      viaGroup: "Group",
+      noProviders: "No Magpie providers loaded. Check gateway or switch to External API.",
+      emptyFavs: "No starred models yet. Click ☆ beside any model to favorite it.",
+      noMatchFilter: "No matching providers or models.",
+      emptyTargets: "No scheduled targets yet. Use Add to Schedule from Detect or click Add Target.",
+      emptyHistory: "No detection history yet.",
+      pinnedOk: "Added to scheduled health checks.",
+      savedSchedule: "Schedule saved.",
+      savedPrefs: "Bank & alert settings saved.",
+      bankRefreshed: "Reference bank updated: ",
+      toastSent: "Test Windows Toast sent.",
+      copied: "Copied to clipboard.",
+      probing: "Probing protocols…",
+      probeHit: "Detected protocol: ",
+      probeMiss: "No compatible protocol found.",
+      running: "Running, waiting for model number samples…",
+      cancelled: "Cancelled.",
+      respModelWarn: "Upstream response_model differs from claimed:",
+      magpieAuthTag: "Magpie",
+    },
+  };
+
+  function t(key) {
+    return (I18N[lang] && I18N[lang][key]) || I18N.en[key] || key;
+  }
+
+  function escapeHtml(str) {
+    return String(str ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function fmtPct(p) {
+    return typeof p === "number" ? `${(p * 100).toFixed(1)}%` : "—";
+  }
+
+  function fmtTime(iso) {
+    if (!iso) return "—";
+    try {
+      return new Date(iso).toLocaleString();
+    } catch {
+      return iso;
+    }
+  }
+
+  // --- Clean Vector Brand Icons (matching Magpie's monochrome / refined icon rail) ---
+  function brandIconSvg(key, label = "") {
+    const k = String(key || "").toLowerCase();
+    // OpenAI / Codex / GPT
+    if (k.includes("codex") || k.includes("openai") || k.includes("gpt") || k.includes("chatgpt")) {
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5a4.5 4.5 0 0 1 4.1 2.65 4.5 4.5 0 0 1 3.7 6.65 4.5 4.5 0 0 1-1.9 7.1 4.5 4.5 0 0 1-5.9.6 4.5 4.5 0 0 1-6.5-4.3A4.5 4.5 0 0 1 7.9 6.15 4.5 4.5 0 0 1 12 3.5Z"/><circle cx="12" cy="12" r="2.6"/></svg>`;
+    }
+    // DeepSeek
+    if (k.includes("deepseek")) {
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="#4D6BFE" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 13c1.5-4.5 6.5-7 11.5-5.5 2.5.8 4.2 2.4 4.8 4.2-2 .8-3.8.5-5.3-.5-.8 2.4-2.8 4.3-5.8 4.6-2.2.2-4-.6-5.2-2.8Z"/><circle cx="14.5" cy="10.5" r="1" fill="#4D6BFE"/></svg>`;
+    }
+    // Anthropic / Claude
+    if (k.includes("claude") || k.includes("anthropic")) {
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="#D97757" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M4.5 7.5l15 9M19.5 7.5l-15 9"/></svg>`;
+    }
+    // Gemini / Google
+    if (k.includes("gemini") || k.includes("google")) {
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="#4285F4" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c.8 5 4 8.2 9 9-5 .8-8.2 4-9 9-.8-5-4-8.2-9-9 5-.8 8.2-4 9-9Z"/></svg>`;
+    }
+    // Routing Group
+    if (k === "group" || k === "auto") {
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="12" r="2.2"/><circle cx="18" cy="6" r="2.2"/><circle cx="18" cy="18" r="2.2"/><path d="M8.2 11.2 15.8 7M8.2 12.8 15.8 17"/></svg>`;
+    }
+    // Pixel
+    if (k.includes("pixel")) {
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><circle cx="16.75" cy="16.75" r="3.25" fill="var(--accent)" stroke="none"/></svg>`;
+    }
+    // Marvis / Tencent
+    if (k.includes("marvis") || k.includes("tencent")) {
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="#0052D9" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 18V6l8 7 8-7v12"/></svg>`;
+    }
+    // Doubao / ByteDance / Trae
+    if (k.includes("doubao") || k.includes("trae")) {
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="#2B6CF6" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="14" rx="5"/><circle cx="9.5" cy="12" r="1.2" fill="#2B6CF6"/><circle cx="14.5" cy="12" r="1.2" fill="#2B6CF6"/></svg>`;
+    }
+    // Qoder / Qwen
+    if (k.includes("qoder") || k.includes("qwen")) {
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="#615CED" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11.5" cy="11.5" r="6.5"/><path d="m16.2 16.2 3.8 3.8"/></svg>`;
+    }
+    // ZCode / GLM
+    if (k.includes("zcode") || k.includes("glm")) {
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6h14L5 18h14"/></svg>`;
+    }
+    // WorkBuddy / CodeArts / CommandCode
+    if (k.includes("workbuddy") || k.includes("codearts") || k.includes("commandcode")) {
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5.5l-3 13"/></svg>`;
+    }
+    // Fallback crisp monogram badge
+    const initials = (label || key || "M").replace(/[^A-Za-z0-9\u4e00-\u9fff]/g, "").slice(0, 2).toUpperCase() || "M";
+    return `<span class="rail-mono">${escapeHtml(initials)}</span>`;
+  }
+
+  const ICON_ALL = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg>`;
+  const ICON_STAR = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2.8 14.9 8.7 21.4 9.6 16.7 14.2 17.8 20.6 12 17.6 6.2 20.6 7.3 14.2 2.6 9.6 9.1 8.7 12 2.8"/></svg>`;
+  const ICON_STAR_FILLED = `<svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><polygon points="12 2.8 14.9 8.7 21.4 9.6 16.7 14.2 17.8 20.6 12 17.6 6.2 20.6 7.3 14.2 2.6 9.6 9.1 8.7 12 2.8"/></svg>`;
+
+  function applyThemeAndLang() {
+    document.documentElement.dataset.theme = theme === "dark" ? "dark" : "light";
+    document.documentElement.lang = lang;
+    document.querySelectorAll("[data-t]").forEach((el) => {
+      el.textContent = t(el.dataset.t);
+    });
+  }
+
+  function showMsg(msg, level = "") {
+    const el = $("global-msg");
+    el.textContent = msg;
+    el.className = `inline-msg ${level}`.trim();
+    el.hidden = false;
+  }
+
+  function hideMsg() {
+    $("global-msg").hidden = true;
+  }
+
+  function updateAnomalyBadge(count) {
+    const n = Number(count || 0);
+    const badge = $("anomaly-badge");
+    badge.textContent = n > 99 ? "99+" : String(n);
+    badge.hidden = n <= 0;
+  }
+
+  function updateBankStatusPill(detector) {
+    const dot = $("bank-dot");
+    const label = $("bank-label");
+    if (!detector || !detector.loaded) {
+      dot.className = "dot";
+      label.textContent = lang === "zh" ? "参考库待加载（首次检测自动拉新）" : "Bank ready on first check";
+      return;
+    }
+    const day = detector.builtAt ? detector.builtAt.slice(0, 10) : "loaded";
+    const srcMap = {
+      online: lang === "zh" ? "在线最新" : "Online",
+      cache: lang === "zh" ? "本地缓存" : "Cache",
+      offline_dir: lang === "zh" ? "离线目录" : "Offline",
+    };
+    dot.className = `dot ${detector.sourceKind === "online" ? "ok" : "warn"}`;
+    label.textContent = `${lang === "zh" ? "参考库" : "Bank"} ${day} · ${srcMap[detector.sourceKind] || detector.sourceKind}`;
+  }
+
+  function reloadForFreshToken() {
+    const u = new URL(location.href);
+    if (u.searchParams.has("reauth") && !tokenAccepted) return false;
+    u.searchParams.set("reauth", String(Date.now()));
+    location.replace(u.href);
+    return true;
+  }
+
+  async function apiFetch(path, options = {}) {
+    const url = new URL(path.replace(/^\/+/, ""), location.href).href;
+    const headers = {
+      "x-fp-token": token,
+      ...(options.body ? { "content-type": "application/json" } : {}),
+      ...(options.headers || {}),
+    };
+    const res = await fetch(url, {
+      ...options,
+      headers,
+      body: options.body ? JSON.stringify(options.body) : undefined,
+    });
+    if (res.status === 403) {
+      if (reloadForFreshToken()) throw new Error("Re-authenticating…");
+      throw new Error("Forbidden (403)");
+    }
+    tokenAccepted = true;
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    return data;
+  }
+
+  // --- Navigation & Tabs ---
+  $("btn-settings").addEventListener("click", () => history.back());
+
+  $("main-tabs").addEventListener("click", async (e) => {
+    const btn = e.target.closest("button[data-tab]");
+    if (!btn) return;
+    const tab = btn.dataset.tab;
+    $("main-tabs").querySelectorAll("button").forEach((b) => {
+      b.setAttribute("aria-selected", String(b.dataset.tab === tab));
+    });
+    document.querySelectorAll(".view").forEach((v) => {
+      v.hidden = v.id !== `panel-${tab}`;
+    });
+    closePopover();
+    if (tab === "schedule") loadScheduleAndTargets();
+    if (tab === "history") {
+      loadHistory();
+      if (!$("anomaly-badge").hidden) {
+        apiFetch("/api/anomalies/ack", { method: "POST" }).catch(() => {});
+        updateAnomalyBadge(0);
+      }
+    }
+  });
+
+  function setSourceMode(mode) {
+    sourceMode = mode;
+    $("source-mode-seg").querySelectorAll("button").forEach((b) => {
+      b.setAttribute("aria-selected", String(b.dataset.mode === mode));
+    });
+    $("magpie-mode-box").hidden = mode !== "magpie";
+    $("external-mode-box").hidden = mode !== "external";
+    $("m-api-wrap").hidden = mode !== "magpie";
+    $("btn-refresh-providers").hidden = mode !== "magpie";
+    closePopover();
+    syncQuickThinkingControl();
+  }
+
+  $("source-mode-seg").addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-mode]");
+    if (btn) setSourceMode(btn.dataset.mode);
+  });
+
+  $("btn-toggle-key").addEventListener("click", () => {
+    const inp = $("e-apikey");
+    const show = inp.type === "password";
+    inp.type = show ? "text" : "password";
+    $("btn-toggle-key").setAttribute("aria-pressed", String(show));
+  });
+
+  // --- Quick Segmented Controls ---
+  $("quick-count-seg").addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-count]");
+    if (!btn) return;
+    quickCount = Number(btn.dataset.count);
+    $("quick-count-seg").querySelectorAll("button").forEach((b) => {
+      b.setAttribute("aria-selected", String(Number(b.dataset.count) === quickCount));
+    });
+  });
+
+  $("quick-think-seg").addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-think]");
+    if (!btn) return;
+    quickThink = btn.dataset.think;
+    $("quick-think-seg").querySelectorAll("button").forEach((b) => {
+      b.setAttribute("aria-selected", String(b.dataset.think === quickThink));
+    });
+    $("a-effort").value = "";
+  });
+
+  function resolveEffectiveEffort(modelObj) {
+    const override = $("a-effort").value;
+    if (override) return override;
+    if (quickThink === "default") return undefined;
+    // Low thinking mode
+    if (sourceMode === "magpie" && modelObj) {
+      if (!modelObj.reasoning) return undefined;
+      const levels = modelObj.reasoningLevels || [];
+      if (levels.includes("none")) return "none";
+      if (levels.includes("low")) return "low";
+      return levels[0] || "low";
+    }
+    return "low";
+  }
+
+  function syncQuickThinkingControl() {
+    const seg = $("quick-think-seg");
+    if (sourceMode === "magpie") {
+      const found = findModelEntry(selectedModelId);
+      const isReasoning = Boolean(found?.model?.reasoning);
+      seg.classList.toggle("disabled", !isReasoning);
+      const levels = found?.model?.reasoningLevels || [];
+      const lowTarget = levels.includes("none") ? "none" : levels.includes("low") ? "low" : levels[0] || "low";
+      const lowBtn = seg.querySelector('button[data-think="low"]');
+      if (lowBtn) {
+        lowBtn.title = isReasoning ? `effort=${lowTarget}` : "非思考模型";
+      }
+    } else {
+      seg.classList.remove("disabled");
+    }
+  }
+
+  // --- 1:1 Magpie Dual-Pane Model Picker ---
+  function findModelEntry(modelId) {
+    for (const p of catalog.providers || []) {
+      const m = p.models.find((x) => x.id === modelId);
+      if (m) return { provider: p, model: m };
+    }
+    return null;
+  }
+
+  function openPopover() {
+    const pop = $("model-popover");
+    pop.hidden = false;
+    $("model-picker-trigger").setAttribute("aria-expanded", "true");
+    renderPopover();
+    $("popover-filter").focus();
+  }
+
+  function closePopover() {
+    $("model-popover").hidden = true;
+    $("model-picker-trigger").setAttribute("aria-expanded", "false");
+  }
+
+  $("model-picker-trigger").addEventListener("click", (e) => {
+    e.stopPropagation();
+    if ($("model-popover").hidden) openPopover();
+    else closePopover();
+  });
+
+  document.addEventListener("click", (e) => {
+    const anchor = $("magpie-mode-box");
+    if (!anchor.contains(e.target)) closePopover();
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !$("model-popover").hidden) closePopover();
+  });
+
+  function renderTrigger() {
+    const found = findModelEntry(selectedModelId);
+    const meta = $("m-model-meta");
+    if (!found) {
+      $("trigger-icon").innerHTML = ICON_ALL;
+      $("trigger-name").textContent = catalog.providers.length
+        ? lang === "zh"
+          ? "选择 Magpie 模型…"
+          : "Select Magpie model…"
+        : t("noProviders");
+      $("trigger-provider").hidden = true;
+      meta.innerHTML = "";
+      syncQuickThinkingControl();
+      return;
+    }
+
+    const { provider, model } = found;
+    $("trigger-icon").innerHTML = brandIconSvg(provider.isGroup ? "group" : `${provider.id} ${model.rawModel}`, provider.name);
+    $("trigger-name").textContent = model.displayName;
+    $("trigger-provider").textContent = provider.name;
+    $("trigger-provider").hidden = false;
+
+    $("a-api").value = model.recommendedApi || "chat_completions";
+    const effSel = $("a-effort");
+    const levels = model.reasoningLevels?.length ? model.reasoningLevels : ["none", "low", "medium", "high"];
+    const prevOverride = effSel.value;
+    effSel.innerHTML =
+      `<option value="">${lang === "zh" ? "跟随快捷开关" : "Follow quick toggle"}</option>` +
+      levels.map((lv) => `<option value="${escapeHtml(lv)}">${escapeHtml(lv)}</option>`).join("");
+    if (levels.includes(prevOverride)) effSel.value = prevOverride;
+
+    const eps = model.nativeEndpoints?.length ? model.nativeEndpoints.join(" · ") : "/v1/chat/completions";
+    meta.innerHTML = `
+      <span>ID: <code>${escapeHtml(model.id)}</code></span>
+      <span>${lang === "zh" ? "原生端点" : "Native"}: <code>${escapeHtml(eps)}</code></span>
+      ${model.reasoning ? `<span>${lang === "zh" ? "推理档位" : "Reasoning"}: <code>${escapeHtml(levels.join("/"))}</code></span>` : ""}
+    `;
+    syncQuickThinkingControl();
+  }
+
+  function renderPopover() {
+    const provs = catalog.providers || [];
+    const rail = $("popover-rail");
+    const listBox = $("popover-list");
+    const q = $("popover-filter").value.trim().toLowerCase();
+
+    // Left vertical icon rail
+    const railItems = [
+      `<button type="button" class="rail-btn" data-rail="__all__" aria-selected="${String(railFilter === "__all__")}" title="${lang === "zh" ? "全部提供商" : "All Providers"}">${ICON_ALL}</button>`,
+      `<button type="button" class="rail-btn" data-rail="__fav__" aria-selected="${String(railFilter === "__fav__")}" title="${lang === "zh" ? "星标收藏" : "Favorites"}">${ICON_STAR}</button>`,
+      `<div class="rail-sep"></div>`,
+    ];
+
+    const groups = provs.filter((p) => p.isGroup);
+    const regulars = provs.filter((p) => !p.isGroup);
+    for (const p of [...groups, ...regulars]) {
+      railItems.push(
+        `<button type="button" class="rail-btn" data-rail="${escapeHtml(p.id)}" aria-selected="${String(railFilter === p.id)}" title="${escapeHtml(p.name)} (${p.models.length})">${brandIconSvg(p.isGroup ? "group" : p.id, p.name)}</button>`,
+      );
+    }
+    rail.innerHTML = railItems.join("");
+
+    // Right grouped model list
+    if (!provs.length) {
+      listBox.innerHTML = `<div class="popover-empty">${escapeHtml(t("noProviders"))}</div>`;
+      return;
+    }
+
+    const sections = [];
+    for (const p of provs) {
+      if (railFilter !== "__all__" && railFilter !== "__fav__" && p.id !== railFilter) continue;
+      const models = p.models.filter((m) => {
+        if (railFilter === "__fav__" && !favorites.has(m.id)) return false;
+        if (!q) return true;
+        return (
+          p.name.toLowerCase().includes(q) ||
+          p.id.toLowerCase().includes(q) ||
+          m.displayName.toLowerCase().includes(q) ||
+          m.id.toLowerCase().includes(q)
+        );
+      });
+      if (!models.length) continue;
+
+      const rowsHtml = models
+        .map((m) => {
+          const isFav = favorites.has(m.id);
+          const isSelected = m.id === selectedModelId;
+          const iconKey = p.isGroup ? "group" : `${m.rawModel} ${p.id}`;
+          return `
+            <div class="model-row" role="option" data-mid="${escapeHtml(m.id)}" aria-selected="${String(isSelected)}">
+              <span class="icon-slot">${brandIconSvg(iconKey, p.name)}</span>
+              <span class="model-row-name">${escapeHtml(m.displayName)}</span>
+              <span class="magpie-chip ${p.isGroup ? "group" : ""}">${escapeHtml(p.isGroup ? t("viaGroup") : t("viaMagpie"))}</span>
+              <button type="button" class="star-btn" data-star="${escapeHtml(m.id)}" aria-pressed="${String(isFav)}" title="${isFav ? "取消收藏" : "收藏"}">
+                ${isFav ? ICON_STAR_FILLED : ICON_STAR}
+              </button>
+            </div>
+          `;
+        })
+        .join("");
+
+      sections.push(
+        `<div class="popover-group-title">${escapeHtml(p.name)}</div>${rowsHtml}`,
+      );
+    }
+
+    if (!sections.length) {
+      listBox.innerHTML = `<div class="popover-empty">${escapeHtml(railFilter === "__fav__" && !q ? t("emptyFavs") : t("noMatchFilter"))}</div>`;
+      return;
+    }
+    listBox.innerHTML = sections.join("");
+  }
+
+  $("popover-rail").addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-rail]");
+    if (!btn) return;
+    railFilter = btn.dataset.rail;
+    renderPopover();
+  });
+
+  $("popover-filter").addEventListener("input", renderPopover);
+
+  $("popover-list").addEventListener("click", async (e) => {
+    const starBtn = e.target.closest("button[data-star]");
+    if (starBtn) {
+      e.stopPropagation();
+      const mid = starBtn.dataset.star;
+      try {
+        const res = await apiFetch("/api/favorites/toggle", {
+          method: "POST",
+          body: { modelId: mid },
+        });
+        favorites = new Set(res.favorites || []);
+        renderPopover();
+      } catch (err) {
+        showMsg(err.message, "danger");
+      }
+      return;
+    }
+
+    const row = e.target.closest(".model-row[data-mid]");
+    if (!row) return;
+    selectedModelId = row.dataset.mid;
+    renderTrigger();
+    closePopover();
+  });
+
+  async function loadMagpieCatalog() {
+    $("btn-refresh-providers").disabled = true;
+    try {
+      catalog = await apiFetch("/api/magpie/providers");
+      if (!findModelEntry(selectedModelId)) {
+        const firstNonGroup = catalog.providers.find((p) => !p.isGroup && p.models.length);
+        const firstAny = catalog.providers.find((p) => p.models.length);
+        selectedModelId = (firstNonGroup || firstAny)?.models[0]?.id || "";
+      }
+      renderTrigger();
+      populateTargetProviderSelect();
+    } catch (err) {
+      catalog = { providers: [], totalModels: 0 };
+      renderTrigger();
+      showMsg(err.message, "warn");
+    } finally {
+      $("btn-refresh-providers").disabled = false;
+    }
+  }
+
+  $("btn-refresh-providers").addEventListener("click", loadMagpieCatalog);
+
+  // --- Probe & Detect ---
+  $("btn-probe").addEventListener("click", async () => {
+    const msg = $("probe-msg");
+    msg.hidden = false;
+    msg.textContent = t("probing");
+    $("btn-probe").disabled = true;
+    try {
+      const data = await apiFetch("/api/probe", {
+        method: "POST",
+        body: {
+          sourceMode: "external",
+          baseUrl: $("e-baseurl").value,
+          apiKey: $("e-apikey").value,
+          model: $("e-model").value,
+          effort: resolveEffectiveEffort(null),
+        },
+      });
+      if (data.detectedApi) {
+        $("e-api").value = data.detectedApi;
+        msg.textContent = `${t("probeHit")}${data.detectedApi}`;
+      } else {
+        const detail = (data.attempts || [])
+          .map((a) => `${a.api}:${a.status || a.error || "err"}`)
+          .join(" | ");
+        msg.textContent = `${t("probeMiss")} (${detail})`;
+      }
+    } catch (err) {
+      msg.textContent = err.message;
+    } finally {
+      $("btn-probe").disabled = false;
+    }
+  });
+
+  async function startDetection() {
+    hideMsg();
+    closePopover();
+    const btnStart = $("btn-start");
+    if (btnStart.disabled) return;
+
+    let body;
+    if (sourceMode === "magpie") {
+      const found = findModelEntry(selectedModelId);
+      if (!found) {
+        showMsg(t("noProviders"), "danger");
+        return;
+      }
+      const { provider, model } = found;
+      body = {
+        sourceMode: "magpie",
+        providerId: provider.id,
+        providerName: provider.name,
+        magpieModelId: model.id,
+        model: model.id,
+        claimedModel: model.rawModel,
+        claimedDisplayName: model.displayName,
+        api: $("a-api").value,
+        effort: resolveEffectiveEffort(model),
+        count: quickCount,
+        timeout: Number($("a-timeout").value || 120),
+      };
+    } else {
+      body = {
+        sourceMode: "external",
+        baseUrl: $("e-baseurl").value,
+        apiKey: $("e-apikey").value,
+        model: $("e-model").value,
+        api: $("e-api").value,
+        effort: resolveEffectiveEffort(null),
+        count: quickCount,
+        timeout: Number($("a-timeout").value || 120),
+      };
+    }
+
+    btnStart.disabled = true;
+    btnStart.textContent = t("startingDetect");
+    $("btn-cancel").disabled = false;
+    const hint = $("run-hint");
+    hint.className = "run-hint";
+    hint.textContent = t("startingDetect");
+    hint.hidden = false;
+    $("result-section").hidden = true;
+    $("progress-section").hidden = false;
+    renderSamples(
+      Array.from({ length: quickCount }, (_, i) => ({
+        index: i,
+        state: "queued",
+        count: 0,
+        expected_count: 0,
+      })),
+    );
+    $("progress-section").scrollIntoView?.({ behavior: "smooth", block: "nearest" });
+
+    try {
+      const data = await apiFetch("/api/detect", { method: "POST", body });
+      renderManualJob(data.job);
+    } catch (err) {
+      btnStart.disabled = false;
+      btnStart.textContent = t("startDetect");
+      $("btn-cancel").disabled = true;
+      hint.hidden = true;
+      showMsg(err.message, "danger");
+    }
+  }
+
+  $("detect-form").addEventListener("submit", (e) => e.preventDefault());
+  $("btn-start").addEventListener("click", startDetection);
+  $("detect-form").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && e.target.tagName === "INPUT" && e.target.id !== "popover-filter") {
+      e.preventDefault();
+      startDetection();
+    }
+  });
+
+  $("btn-cancel").addEventListener("click", async () => {
+    try {
+      await apiFetch("/api/detect/cancel", { method: "POST" });
+      stopElapsedTimer();
+      const hint = $("run-hint");
+      hint.className = "run-hint idle";
+      hint.textContent = t("cancelled");
+      hint.hidden = false;
+    } catch (err) {
+      showMsg(err.message, "danger");
+    }
+  });
+
+  $("btn-pin-target").addEventListener("click", async () => {
+    hideMsg();
+    if (sourceMode === "magpie") {
+      const found = findModelEntry(selectedModelId);
+      if (!found) {
+        showMsg(t("noProviders"), "warn");
+        return;
+      }
+      const { provider, model } = found;
+      try {
+        await apiFetch("/api/targets", {
+          method: "POST",
+          body: {
+            sourceMode: "magpie",
+            providerId: provider.id,
+            providerName: provider.name,
+            magpieModelId: model.id,
+            model: model.rawModel,
+            claimedDisplayName: model.displayName,
+            alias: `${provider.name} · ${model.displayName}`,
+            api: $("a-api").value,
+            effort: resolveEffectiveEffort(model) || "",
+            intervalHours: 12,
+            enabled: true,
+          },
+        });
+        showMsg(t("pinnedOk"));
+      } catch (err) {
+        showMsg(err.message, "danger");
+      }
+    } else {
+      openTargetDialog(null, "external");
+      $("t-baseurl").value = $("e-baseurl").value;
+      $("t-model").value = $("e-model").value;
+      $("t-api").value = $("e-api").value;
+      $("t-effort").value = $("a-effort").value;
+    }
+  });
+
+  // --- Progress, Multi-language & Verdict Rendering ---
+  function langBadgeHtml(code) {
+    if (!code || code === "unknown") return "";
+    return `<span class="tag info">${escapeHtml(t(`lang_${code}`))}</span>`;
+  }
+
+  function renderSamples(samples = []) {
+    $("samples-tiles").innerHTML = samples
+      .map((s, idx) => {
+        const exp = s.expected_count || 300;
+        const pct = Math.min(100, Math.round(((s.count || 0) / exp) * 100));
+        const barCls =
+          s.state === "complete"
+            ? "ok"
+            : s.state === "failed" || s.state === "cancelled"
+              ? "bad"
+              : s.state === "truncated"
+                ? "warn"
+                : "";
+        const tagCls =
+          s.state === "complete"
+            ? "ok"
+            : s.state === "failed"
+              ? "danger"
+              : s.state === "truncated"
+                ? "warn"
+                : s.state === "streaming"
+                  ? "info"
+                  : "";
+        return `
+          <div class="tile">
+            <div class="tile-top">
+              <strong>#${idx + 1}</strong>
+              <span class="tile-badges">
+                ${langBadgeHtml(s.language)}
+                <span class="tag ${tagCls}">${escapeHtml(s.state)}</span>
+              </span>
+            </div>
+            <span class="bar"><i class="${barCls}" style="width:${pct}%"></i></span>
+            <div class="num">${s.count || 0} / ${s.expected_count || "—"}${
+              s.first_byte_ms != null ? ` · ${Math.round(s.first_byte_ms)}ms` : ""
+            }</div>
+            ${s.response_model ? `<div class="num">resp: ${escapeHtml(s.response_model)}</div>` : ""}
+            ${s.error ? `<div class="muted-note" style="color:var(--red)">${escapeHtml(s.error)}</div>` : ""}
+          </div>
+        `;
+      })
+      .join("");
+  }
+
+  function stopElapsedTimer() {
+    if (elapsedTimer) {
+      clearInterval(elapsedTimer);
+      elapsedTimer = null;
+    }
+  }
+
+  function startElapsedTimer(startedAtIso) {
+    stopElapsedTimer();
+    const startMs = startedAtIso ? Date.parse(startedAtIso) : Date.now();
+    const update = () => {
+      const secs = Math.max(0, (Date.now() - startMs) / 1000).toFixed(1);
+      const hint = $("run-hint");
+      hint.className = "run-hint";
+      hint.textContent = `${t("running")} (${secs}s)`;
+      hint.hidden = false;
+    };
+    update();
+    elapsedTimer = setInterval(update, 500);
+  }
+
+  function renderManualJob(job) {
+    if (!job) return;
+    currentManualJob = job;
+    const isRunning = job.status === "running";
+    $("btn-start").disabled = isRunning;
+    $("btn-start").textContent = isRunning ? t("detectingBtn") : t("startDetect");
+    $("btn-cancel").disabled = !isRunning;
+
+    const hint = $("run-hint");
+    if (isRunning) {
+      startElapsedTimer(job.startedAt);
+    } else {
+      stopElapsedTimer();
+      if (job.status === "cancelled") {
+        hint.className = "run-hint idle";
+        hint.textContent = t("cancelled");
+        hint.hidden = false;
+      } else {
+        hint.hidden = true;
+      }
+    }
+
+    $("progress-section").hidden = false;
+    const label = job.providerName
+      ? `${job.providerName} · ${job.claimedDisplayName || job.claimedModel}`
+      : job.claimedModel;
+    $("progress-meta").textContent = `${label} · ${job.api} · ${job.status}`;
+    renderSamples(job.samples || []);
+
+    const res = job.result;
+    if (!res) {
+      if (job.error && !isRunning) {
+        $("result-section").hidden = false;
+        $("verdict-card").className = "verdict-card error";
+        $("verdict-card").innerHTML = `<div class="verdict-title"><span class="dot error"></span>${escapeHtml(t("verdict_error"))}</div><div class="verdict-meta">${escapeHtml(job.error)}</div>`;
+        $("rank-list").innerHTML = "";
+        $("challenges-box").innerHTML = "";
+        $("diag-pre").textContent = job.error;
+      }
+      return;
+    }
+
+    if (res.builtAt) {
+      updateBankStatusPill({ loaded: true, builtAt: res.builtAt, sourceKind: res.bankSource || "online" });
+    }
+
+    $("result-section").hidden = false;
+    const v = res.verdict || { code: "error", severity: "error" };
+    const topLabel = v.topModelName || v.topModel || "—";
+    $("verdict-card").className = `verdict-card ${v.severity || ""}`;
+    $("verdict-card").innerHTML = `
+      <div class="verdict-row">
+        <div class="verdict-title"><span class="dot ${v.severity || ""}"></span>${escapeHtml(t(`verdict_${v.code}`))}</div>
+        <span class="tag ${v.severity || ""}">${escapeHtml(fmtPct(v.probability))}</span>
+      </div>
+      <div class="verdict-meta">
+        ${res.providerName ? `<span>${lang === "zh" ? "提供商" : "Provider"}: <code>${escapeHtml(res.providerName)}</code></span>` : ""}
+        <span>${lang === "zh" ? "声称" : "Claimed"}: <code>${escapeHtml(res.claimedDisplayName || res.claimedModel)}</code></span>
+        <span>Top-1: <code>${escapeHtml(topLabel)}</code></span>
+        <span>Decision: <code>${escapeHtml(res.analysis?.decision || "none")}</code></span>
+        <span>${(res.durationMs / 1000).toFixed(1)}s</span>
+      </div>
+      ${res.error ? `<div class="muted-note" style="margin-top:6px;color:var(--red)">${escapeHtml(res.error)}</div>` : ""}
+    `;
+
+    if (v.responseModelMismatch && v.responseModels?.length) {
+      $("resp-model-warn").hidden = false;
+      $("resp-model-warn").textContent = `${t("respModelWarn")} ${v.responseModels.join(", ")}`;
+    } else {
+      $("resp-model-warn").hidden = true;
+    }
+
+    const rows = res.analysis?.topResults || [];
+    $("rank-sub").textContent = res.analysis?.used_outputs
+      ? `${res.analysis.used_outputs} / ${res.samples?.length || 3} samples`
+      : "";
+    $("rank-list").innerHTML = rows
+      .map(
+        (r, i) => `
+      <li>
+        <span class="m-name">${i + 1}. ${escapeHtml(r.display_name || r.model)}<span class="m-fam">${escapeHtml(r.family_name || r.family)}</span></span>
+        <span class="m-num">${fmtPct(r.probability)} · ${typeof r.score === "number" ? r.score.toFixed(3) : "—"}</span>
+        <span class="bar"><i style="width:${typeof r.probability === "number" ? Math.max(2, Math.round(r.probability * 100)) : 2}%"></i></span>
+      </li>`,
+      )
+      .join("");
+
+    // Render multilingual challenges & parsed number sequences
+    $("challenges-box").innerHTML = (res.samples || [])
+      .map(
+        (s, idx) => `
+      <div class="challenge-card">
+        <div class="challenge-head">
+          <strong>#${idx + 1} · ${s.count}/${s.expected_count || "—"} ${s.first_byte_ms != null ? `· TTFB ${Math.round(s.first_byte_ms)}ms` : ""}</strong>
+          <span class="tile-badges">${langBadgeHtml(s.language)}<span class="tag">${escapeHtml(s.state)}</span></span>
+        </div>
+        ${s.challengePrompt ? `<p class="challenge-prompt">${escapeHtml(s.challengePrompt)}</p>` : ""}
+        <pre class="challenge-nums">${escapeHtml(s.parsedText || s.error || "—")}</pre>
+      </div>`,
+      )
+      .join("");
+
+    $("diag-pre").textContent = JSON.stringify(
+      {
+        builtAt: res.builtAt,
+        bankSource: res.bankSource,
+        decision: res.analysis?.decision ?? null,
+        used_outputs: res.analysis?.used_outputs ?? 0,
+        evidence: res.analysis?.evidence ?? null,
+        sequence: res.analysis?.sequence ?? null,
+        diagnostics: res.analysis?.diagnostics ?? [],
+        verdictReason: v.reason,
+        responseModels: v.responseModels,
+      },
+      null,
+      2,
+    );
+  }
+
+  $("btn-copy-summary").addEventListener("click", async () => {
+    const res = currentManualJob?.result;
+    if (!res) return;
+    const v = res.verdict || {};
+    const langs = (res.samples || []).map((s) => s.language).filter(Boolean).join("/");
+    const lines = [
+      `[Magpie Model Fingerprint] ${new Date().toISOString()}`,
+      res.providerName ? `Provider: ${res.providerName} (${res.magpieModelId})` : `Endpoint: ${res.baseUrl} (${res.api})`,
+      `Claimed: ${res.claimedDisplayName || res.claimedModel}`,
+      `Top-1: ${v.topModelName || v.topModel || "N/A"} (${fmtPct(v.probability)})`,
+      `Verdict: ${v.code} (${v.reason || ""})`,
+      langs ? `Languages: ${langs}` : "",
+      `Bank: ${res.builtAt || "cached"} (${res.bankSource || "cache"})`,
+      `Disclaimer: Closed-set ranking within Dubias reference bank, not identity proof.`,
+    ]
+      .filter(Boolean)
+      .join("\n");
+    try {
+      await navigator.clipboard.writeText(lines);
+      showMsg(t("copied"));
+    } catch {
+      lastExportText = lines;
+      $("export-textarea").value = lines;
+      $("export-dialog").showModal();
+    }
+  });
+
+  // --- Bank & Alerts Preferences Dialog ---
+  function renderPrefsBankInfo(det) {
+    const box = $("prefs-bank-info");
+    const built = det?.builtAt || (lang === "zh" ? "尚未加载（点击「立即联网更新」或开始检测时自动拉取）" : "Not loaded yet");
+    const src = det?.sourceKind || "unloaded";
+    const checked = det?.lastCheckedAt ? fmtTime(det.lastCheckedAt) : "—";
+    box.innerHTML = `
+      <div><strong>${lang === "zh" ? "参考库构建时间" : "Built At"}:</strong> <code>${escapeHtml(built)}</code></div>
+      <div><strong>${lang === "zh" ? "当前来源" : "Source"}:</strong> <code>${escapeHtml(src)}</code> · ${lang === "zh" ? "上次检查" : "Checked"}: ${escapeHtml(checked)}</div>
+      ${det?.lastError ? `<div style="color:var(--amber)">${lang === "zh" ? "上次联网提示（已自动兜底）" : "Last online note"}: ${escapeHtml(det.lastError)}</div>` : ""}
+    `;
+  }
+
+  async function openPrefsDialog() {
+    $("prefs-msg").hidden = true;
+    try {
+      healthState = await apiFetch("/api/health");
+      $("p-check-online").checked = healthState.checkBankBeforeDetect !== false;
+      $("p-offline-dir").value = healthState.offlineBankDir || "";
+      $("p-toast-enabled").checked = healthState.toastEnabled !== false;
+      renderPrefsBankInfo(healthState.detector);
+      updateBankStatusPill(healthState.detector);
+    } catch (err) {
+      $("prefs-msg").textContent = err.message;
+      $("prefs-msg").className = "inline-msg danger";
+      $("prefs-msg").hidden = false;
+    }
+    $("prefs-dialog").showModal();
+  }
+
+  $("btn-prefs").addEventListener("click", openPrefsDialog);
+  $("btn-bank-status").addEventListener("click", openPrefsDialog);
+  $("btn-close-prefs").addEventListener("click", () => $("prefs-dialog").close());
+  $("btn-cancel-prefs").addEventListener("click", () => $("prefs-dialog").close());
+
+  $("btn-refresh-bank-now").addEventListener("click", async () => {
+    const btn = $("btn-refresh-bank-now");
+    btn.disabled = true;
+    $("prefs-msg").hidden = true;
+    try {
+      const data = await apiFetch("/api/bank/refresh", {
+        method: "POST",
+        body: { offlineBankDir: $("p-offline-dir").value.trim() },
+      });
+      renderPrefsBankInfo(data.detector);
+      updateBankStatusPill(data.detector);
+      $("prefs-msg").textContent = `${t("bankRefreshed")}${data.detector?.builtAt?.slice(0, 10) || "OK"} (${data.detector?.sourceKind})`;
+      $("prefs-msg").className = "inline-msg";
+      $("prefs-msg").hidden = false;
+    } catch (err) {
+      $("prefs-msg").textContent = err.message;
+      $("prefs-msg").className = "inline-msg danger";
+      $("prefs-msg").hidden = false;
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  $("btn-test-toast").addEventListener("click", async () => {
+    try {
+      await apiFetch("/api/notify/test", { method: "POST" });
+      $("prefs-msg").textContent = t("toastSent");
+      $("prefs-msg").className = "inline-msg";
+      $("prefs-msg").hidden = false;
+    } catch (err) {
+      $("prefs-msg").textContent = err.message;
+      $("prefs-msg").className = "inline-msg danger";
+      $("prefs-msg").hidden = false;
+    }
+  });
+
+  $("btn-save-prefs").addEventListener("click", async () => {
+    $("prefs-msg").hidden = true;
+    try {
+      await apiFetch("/api/settings", {
+        method: "PUT",
+        body: {
+          checkBankBeforeDetect: $("p-check-online").checked,
+          offlineBankDir: $("p-offline-dir").value.trim(),
+          toastEnabled: $("p-toast-enabled").checked,
+        },
+      });
+      $("prefs-dialog").close();
+      showMsg(t("savedPrefs"));
+    } catch (err) {
+      $("prefs-msg").textContent = err.message;
+      $("prefs-msg").className = "inline-msg danger";
+      $("prefs-msg").hidden = false;
+    }
+  });
+
+  // --- Schedule & Targets ---
+  async function loadScheduleAndTargets() {
+    try {
+      const [sch, tgt] = await Promise.all([apiFetch("/api/schedule"), apiFetch("/api/targets")]);
+      $("sch-enabled").checked = Boolean(sch.schedulerEnabled);
+      $("sch-interval").value = String(sch.defaultIntervalHours || 12);
+      $("sch-min-prob").value = String(sch.minProbability ?? 0.5);
+      currentAutoJob = sch.autoJob;
+      renderAutoJob(currentAutoJob);
+      cachedTargets = tgt.targets || [];
+      renderTargets();
+    } catch (err) {
+      showMsg(err.message, "danger");
+    }
+  }
+
+  function renderAutoJob(job) {
+    currentAutoJob = job;
+    const isRunning = job && job.status === "running";
+    $("btn-run-all").disabled = Boolean(isRunning);
+    $("btn-cancel-auto").disabled = !isRunning;
+    const box = $("auto-batch-box");
+    if (!job) {
+      box.hidden = true;
+      return;
+    }
+    box.hidden = false;
+    box.innerHTML =
+      `<div><strong>Batch (${escapeHtml(job.status)})</strong> · ${job.completed}/${job.total} · ${escapeHtml(fmtTime(job.startedAt))}</div>` +
+      (job.items || [])
+        .map(
+          (it) =>
+            `<div style="margin-top:4px">• ${escapeHtml(it.alias)}: <span class="tag ${
+              it.status === "done" ? "ok" : it.status === "error" ? "danger" : ""
+            }">${escapeHtml(it.status)}</span> ${it.verdictCode ? escapeHtml(t(`verdict_${it.verdictCode}`)) : ""} ${
+              it.error ? `<span style="color:var(--red)">${escapeHtml(it.error)}</span>` : ""
+            }</div>`,
+        )
+        .join("");
+  }
+
+  function renderTargets() {
+    $("targets-count").textContent = `${cachedTargets.length}`;
+    const list = $("targets-list");
+    if (!cachedTargets.length) {
+      list.innerHTML = `<div class="card"><p class="muted-note">${escapeHtml(t("emptyTargets"))}</p></div>`;
+      return;
+    }
+    list.innerHTML = cachedTargets
+      .map((item) => {
+        const authLabel =
+          item.sourceMode === "magpie" || item.auth?.type === "magpie"
+            ? t("magpieAuthTag")
+            : item.auth?.type === "env"
+              ? `ENV:${item.auth.envVar}`
+              : "DPAPI";
+        const last = item.lastRun;
+        return `
+          <div class="row-item">
+            <div class="row-top">
+              <div class="row-title">
+                <span>${escapeHtml(item.alias)}</span>
+                <span class="tag ${item.sourceMode === "magpie" ? "info" : ""}">${escapeHtml(authLabel)}</span>
+                <span class="tag">${escapeHtml(item.api)}</span>
+                <span class="tag ${item.enabled ? "ok" : ""}">${item.enabled ? "ON" : "OFF"}</span>
+              </div>
+              <div class="heading-right">
+                <button class="secondary small" type="button" data-action="run" data-id="${escapeHtml(item.id)}">${lang === "zh" ? "立即测" : "Run"}</button>
+                <button class="secondary small" type="button" data-action="edit" data-id="${escapeHtml(item.id)}">${lang === "zh" ? "编辑" : "Edit"}</button>
+                <button class="secondary small" type="button" data-action="del" data-id="${escapeHtml(item.id)}">${lang === "zh" ? "删除" : "Delete"}</button>
+              </div>
+            </div>
+            <div class="row-meta">
+              <span><code>${escapeHtml(item.magpieModelId || item.model)}</code></span>
+              <span>${item.intervalHours}h</span>
+              ${last ? `<span>${escapeHtml(fmtTime(last.lastRunAt))} · ${escapeHtml(last.lastVerdict || last.lastStatus || "")}</span>` : ""}
+            </div>
+          </div>
+        `;
+      })
+      .join("");
+  }
+
+  $("targets-list").addEventListener("click", async (e) => {
+    const btn = e.target.closest("button[data-action]");
+    if (!btn) return;
+    const { action, id } = btn.dataset;
+    const item = cachedTargets.find((x) => x.id === id);
+    if (!item) return;
+    if (action === "run") {
+      try {
+        await apiFetch("/api/schedule/run-all", { method: "POST", body: { targetId: id } });
+      } catch (err) {
+        showMsg(err.message, "danger");
+      }
+    } else if (action === "edit") {
+      openTargetDialog(item);
+    } else if (action === "del") {
+      try {
+        await apiFetch(`/api/targets/${encodeURIComponent(id)}`, { method: "DELETE" });
+        await loadScheduleAndTargets();
+      } catch (err) {
+        showMsg(err.message, "danger");
+      }
+    }
+  });
+
+  $("btn-save-schedule").addEventListener("click", async () => {
+    try {
+      await apiFetch("/api/schedule", {
+        method: "PUT",
+        body: {
+          schedulerEnabled: $("sch-enabled").checked,
+          defaultIntervalHours: Number($("sch-interval").value),
+          minProbability: Number($("sch-min-prob").value),
+        },
+      });
+      showMsg(t("savedSchedule"));
+    } catch (err) {
+      showMsg(err.message, "danger");
+    }
+  });
+
+  $("btn-run-all").addEventListener("click", async () => {
+    try {
+      await apiFetch("/api/schedule/run-all", { method: "POST" });
+    } catch (err) {
+      showMsg(err.message, "danger");
+    }
+  });
+
+  $("btn-cancel-auto").addEventListener("click", async () => {
+    try {
+      await apiFetch("/api/schedule/cancel", { method: "POST" });
+    } catch (err) {
+      showMsg(err.message, "danger");
+    }
+  });
+
+  // --- Target Dialog ---
+  function setTargetDialogMode(mode) {
+    targetDialogMode = mode;
+    $("t-mode-seg").querySelectorAll("button").forEach((b) => {
+      b.setAttribute("aria-selected", String(b.dataset.tmode === mode));
+    });
+    $("t-magpie-fields").hidden = mode !== "magpie";
+    $("t-external-fields").hidden = mode !== "external";
+  }
+
+  $("t-mode-seg").addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-tmode]");
+    if (btn) setTargetDialogMode(btn.dataset.tmode);
+  });
+
+  function populateTargetProviderSelect(preferPid = "", preferModelId = "") {
+    const provSel = $("t-provider");
+    const provs = catalog.providers || [];
+    provSel.innerHTML = provs
+      .map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} (${p.models.length})</option>`)
+      .join("");
+    if (preferPid && provs.some((p) => p.id === preferPid)) {
+      provSel.value = preferPid;
+    }
+    populateTargetModelSelect(preferModelId);
+  }
+
+  function populateTargetModelSelect(preferModelId = "") {
+    const prov = (catalog.providers || []).find((p) => p.id === $("t-provider").value);
+    const modSel = $("t-magpie-model");
+    const list = prov?.models || [];
+    modSel.innerHTML = list
+      .map((m) => `<option value="${escapeHtml(m.id)}">${escapeHtml(m.displayName)} (${escapeHtml(m.rawModel)})</option>`)
+      .join("");
+    if (preferModelId && list.some((m) => m.id === preferModelId)) {
+      modSel.value = preferModelId;
+    }
+    const chosen = list.find((m) => m.id === modSel.value);
+    if (chosen && targetDialogMode === "magpie") {
+      $("t-api").value = chosen.recommendedApi || "chat_completions";
+    }
+  }
+
+  $("t-provider").addEventListener("change", () => populateTargetModelSelect());
+  $("t-magpie-model").addEventListener("change", () => {
+    const prov = (catalog.providers || []).find((p) => p.id === $("t-provider").value);
+    const chosen = prov?.models.find((m) => m.id === $("t-magpie-model").value);
+    if (chosen) $("t-api").value = chosen.recommendedApi || "chat_completions";
+  });
+
+  function syncTargetAuthFields() {
+    const mode = $("t-auth-type").value;
+    $("t-env-wrap").hidden = mode !== "env";
+    $("t-key-wrap").hidden = mode !== "dpapi";
+  }
+  $("t-auth-type").addEventListener("change", syncTargetAuthFields);
+
+  function openTargetDialog(item = null, forceMode = null) {
+    $("target-error").hidden = true;
+    $("t-id").value = item?.id || "";
+    $("target-dialog-title").textContent = item
+      ? `${lang === "zh" ? "编辑" : "Edit"}: ${item.alias}`
+      : t("addTarget");
+    const mode = forceMode || item?.sourceMode || (catalog.providers.length ? "magpie" : "external");
+    setTargetDialogMode(mode);
+    populateTargetProviderSelect(item?.providerId || "", item?.magpieModelId || "");
+    $("t-alias").value = item?.alias || "";
+    $("t-baseurl").value = item?.baseUrl || "";
+    $("t-model").value = item?.model || "";
+    $("t-api").value = item?.api || "chat_completions";
+    $("t-effort").value = item?.effort || "";
+    $("t-interval").value = String(item?.intervalHours || 12);
+    $("t-enabled").checked = item ? Boolean(item.enabled) : true;
+    $("t-auth-type").value = item?.auth?.type === "dpapi" && dpapiSupported ? "dpapi" : "env";
+    $("t-env-var").value = item?.auth?.envVar || "";
+    $("t-api-key").value = "";
+    syncTargetAuthFields();
+    $("target-dialog").showModal();
+  }
+
+  $("btn-add-target").addEventListener("click", () => openTargetDialog(null));
+  $("btn-close-target").addEventListener("click", () => $("target-dialog").close());
+  $("btn-cancel-target").addEventListener("click", () => $("target-dialog").close());
+
+  async function saveTarget() {
+    $("target-error").hidden = true;
+    const id = $("t-id").value;
+    let payload;
+    if (targetDialogMode === "magpie") {
+      const prov = (catalog.providers || []).find((p) => p.id === $("t-provider").value);
+      const mod = prov?.models.find((m) => m.id === $("t-magpie-model").value);
+      if (!prov || !mod) {
+        $("target-error").textContent = t("noProviders");
+        $("target-error").hidden = false;
+        return;
+      }
+      payload = {
+        sourceMode: "magpie",
+        providerId: prov.id,
+        providerName: prov.name,
+        magpieModelId: mod.id,
+        model: mod.rawModel,
+        claimedDisplayName: mod.displayName,
+        alias: $("t-alias").value.trim() || `${prov.name} · ${mod.displayName}`,
+        api: $("t-api").value,
+        effort: $("t-effort").value,
+        intervalHours: Number($("t-interval").value),
+        enabled: $("t-enabled").checked,
+      };
+    } else {
+      const authType = $("t-auth-type").value;
+      payload = {
+        sourceMode: "external",
+        alias: $("t-alias").value.trim(),
+        baseUrl: $("t-baseurl").value,
+        model: $("t-model").value,
+        api: $("t-api").value,
+        effort: $("t-effort").value,
+        intervalHours: Number($("t-interval").value),
+        enabled: $("t-enabled").checked,
+        auth:
+          authType === "env"
+            ? { type: "env", envVar: $("t-env-var").value }
+            : { type: "dpapi", apiKey: $("t-api-key").value || undefined },
+      };
+    }
+    try {
+      if (id) {
+        await apiFetch(`/api/targets/${encodeURIComponent(id)}`, { method: "PUT", body: payload });
+      } else {
+        await apiFetch("/api/targets", { method: "POST", body: payload });
+      }
+      $("target-dialog").close();
+      await loadScheduleAndTargets();
+    } catch (err) {
+      $("target-error").textContent = err.message;
+      $("target-error").hidden = false;
+    }
+  }
+
+  $("target-form").addEventListener("submit", (e) => e.preventDefault());
+  $("btn-save-target").addEventListener("click", saveTarget);
+
+  // --- History ---
+  async function loadHistory() {
+    try {
+      const data = await apiFetch(
+        `/api/history?limit=100&source=${encodeURIComponent(historySourceFilter)}`,
+      );
+      renderHistory(data.items || []);
+    } catch (err) {
+      showMsg(err.message, "danger");
+    }
+  }
+
+  function renderHistory(items) {
+    const list = $("history-list");
+    if (!items.length) {
+      list.innerHTML = `<div class="card"><p class="muted-note">${escapeHtml(t("emptyHistory"))}</p></div>`;
+      return;
+    }
+    list.innerHTML = items
+      .map((rec) => {
+        const v = rec.verdict || { code: "error", severity: "error" };
+        const prev = rec.previous;
+        const diffTag = !prev
+          ? ""
+          : prev.verdictCode === v.code && prev.prediction === rec.analysis?.prediction
+            ? `<span class="tag ok">${lang === "zh" ? "与上次一致" : "Unchanged"}</span>`
+            : `<span class="tag warn">${lang === "zh" ? "较上次变化" : "Changed"}: ${escapeHtml(prev.predictionName || prev.verdictCode || "?")} → ${escapeHtml(rec.analysis?.prediction_name || v.code)}</span>`;
+        const langs = (rec.samples || []).map((s) => s.language).filter(Boolean);
+        return `
+          <div class="row-item">
+            <div class="row-top">
+              <div class="row-title">
+                <span class="dot ${v.severity || ""}"></span>
+                <strong>${escapeHtml(rec.targetAlias || rec.claimedDisplayName || rec.claimedModel)}</strong>
+                <span class="tag ${v.severity || ""}">${escapeHtml(t(`verdict_${v.code}`))}</span>
+                ${rec.providerName ? `<span class="tag info">${escapeHtml(rec.providerName)}</span>` : ""}
+                <span class="tag">${escapeHtml(rec.source)}</span>
+                ${diffTag}
+              </div>
+              <span class="muted-note">${escapeHtml(fmtTime(rec.timestamp))}</span>
+            </div>
+            <div class="row-meta">
+              <span>${lang === "zh" ? "声称" : "Claimed"}: <code>${escapeHtml(rec.claimedDisplayName || rec.claimedModel)}</code></span>
+              <span>Top-1: <code>${escapeHtml(rec.analysis?.prediction_name || rec.analysis?.prediction || "—")}</code> (${escapeHtml(fmtPct(rec.analysis?.probability))})</span>
+              ${langs.length ? `<span>${langs.map((l) => t(`lang_${l}`)).join("/")}</span>` : ""}
+              <span>${escapeHtml(rec.api)}</span>
+              ${rec.durationMs ? `<span>${(rec.durationMs / 1000).toFixed(1)}s</span>` : ""}
+            </div>
+            <details class="advanced" style="margin-top:4px">
+              <summary><span>JSON</span><svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></summary>
+              <pre class="code-box">${escapeHtml(JSON.stringify(rec, null, 2))}</pre>
+            </details>
+          </div>
+        `;
+      })
+      .join("");
+  }
+
+  $("hist-filter-seg").addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-source]");
+    if (!btn) return;
+    historySourceFilter = btn.dataset.source;
+    $("hist-filter-seg").querySelectorAll("button").forEach((b) => {
+      b.setAttribute("aria-selected", String(b.dataset.source === historySourceFilter));
+    });
+    loadHistory();
+  });
+
+  $("btn-clear-hist").addEventListener("click", async () => {
+    try {
+      await apiFetch("/api/history", { method: "DELETE" });
+      await loadHistory();
+    } catch (err) {
+      showMsg(err.message, "danger");
+    }
+  });
+
+  $("btn-export-hist").addEventListener("click", async () => {
+    try {
+      const data = await apiFetch("/api/history/export");
+      lastExportText = JSON.stringify(data, null, 2);
+      $("export-textarea").value = lastExportText;
+      $("export-dialog").showModal();
+    } catch (err) {
+      showMsg(err.message, "danger");
+    }
+  });
+
+  $("btn-close-export").addEventListener("click", () => $("export-dialog").close());
+  $("btn-copy-export").addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(lastExportText);
+      showMsg(t("copied"));
+    } catch {
+      $("export-textarea").select();
+      document.execCommand("copy");
+      showMsg(t("copied"));
+    }
+  });
+  $("btn-download-export").addEventListener("click", () => {
+    const blob = new Blob([lastExportText], { type: "application/json;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `magpie-fingerprint-history-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
+
+  // --- Authenticated SSE Stream ---
+  async function connectSseLoop() {
+    while (true) {
+      try {
+        const res = await fetch(new URL("api/events", location.href).href, {
+          headers: { "x-fp-token": token },
+        });
+        if (res.status === 403 && reloadForFreshToken()) return;
+        if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
+        tokenAccepted = true;
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const frames = buffer.split("\n\n");
+          buffer = frames.pop() || "";
+          for (const frame of frames) handleSseFrame(frame);
+        }
+      } catch {
+        // retry silently
+      }
+      await new Promise((r) => setTimeout(r, 2500));
+    }
+  }
+
+  function handleSseFrame(frame) {
+    if (!frame || frame.startsWith(":")) return;
+    let eventName = "message";
+    const dataLines = [];
+    for (const line of frame.split(/\r?\n/)) {
+      if (line.startsWith("event:")) eventName = line.slice(6).trim();
+      else if (line.startsWith("data:")) dataLines.push(line.slice(5).trim());
+    }
+    if (!dataLines.length) return;
+    let payload;
+    try {
+      payload = JSON.parse(dataLines.join("\n"));
+    } catch {
+      return;
+    }
+
+    if (eventName === "snapshot") {
+      if (payload.manualJob) renderManualJob(payload.manualJob);
+      if (payload.autoJob) renderAutoJob(payload.autoJob);
+      if (typeof payload.unreadAnomalies === "number") updateAnomalyBadge(payload.unreadAnomalies);
+    } else if (eventName === "anomaly_update") {
+      updateAnomalyBadge(payload.unreadAnomalies);
+    } else if (
+      eventName === "manual_started" ||
+      eventName === "manual_done" ||
+      eventName === "manual_error" ||
+      eventName === "manual_cancelled"
+    ) {
+      renderManualJob(payload);
+      if (eventName === "manual_done") loadHistory();
+    } else if (eventName === "sample") {
+      if (payload.source === "manual" && currentManualJob && currentManualJob.id === payload.jobId) {
+        currentManualJob.samples[payload.index] = payload.sample;
+        renderSamples(currentManualJob.samples);
+      }
+    } else if (eventName === "auto_update") {
+      renderAutoJob(payload);
+      if (payload && payload.status !== "running") {
+        loadScheduleAndTargets();
+        loadHistory();
+      }
+    }
+  }
+
+  // --- Bootstrap ---
+  (async () => {
+    applyThemeAndLang();
+    try {
+      if (shellCtx?.providers && Object.keys(shellCtx.providers).length) {
+        await apiFetch("/api/magpie/provider-names", {
+          method: "POST",
+          body: { providers: shellCtx.providers },
+        }).catch(() => {});
+      }
+      healthState = await apiFetch("/api/health");
+      dpapiSupported = Boolean(healthState.dpapiSupported);
+      if (!dpapiSupported) {
+        const dpOpt = $("t-auth-type").querySelector('option[value="dpapi"]');
+        if (dpOpt) dpOpt.disabled = true;
+      }
+      favorites = new Set(healthState.favorites || []);
+      updateAnomalyBadge(healthState.unreadAnomalies || 0);
+      updateBankStatusPill(healthState.detector);
+
+      const [, snap] = await Promise.all([loadMagpieCatalog(), apiFetch("/api/jobs/current")]);
+      if (snap.manualJob) renderManualJob(snap.manualJob);
+      if (snap.autoJob) renderAutoJob(snap.autoJob);
+      connectSseLoop();
+    } catch (err) {
+      showMsg(err.message, "danger");
+    }
+  })();
+})();
