@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="page/icon.png" width="96" height="96" alt="magpie-fingerprint">
+</p>
+
 # magpie-fingerprint
 
 Magpie 模型指纹检测页面插件，基于开源 [`lmfpd-sdk`](https://github.com/Ikaleio/dubias)（MIT）。在 Magpie 窗口内提供一个独立工作台页面，**直接点选你已接入 Magpie 的提供商与模型**（也支持外部自定义接口）发起多语种数字指纹检测，不拦截任何 Agent 日常请求。

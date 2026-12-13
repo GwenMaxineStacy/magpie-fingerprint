@@ -2,7 +2,7 @@
   "package": "magpie-fingerprint",
   "kind": "page",
   "name": "模型指纹检测 Fingerprint",
-  "icon": "https://raw.githubusercontent.com/MyRemme/magpie-fingerprint/main/page/icon.svg",
+  "icon": "https://raw.githubusercontent.com/MyRemme/magpie-fingerprint/main/page/icon.png",
   "summary": {
     "en": "LLM model fingerprint detection page powered by Dubias (lmfpd-sdk): pick connected Magpie providers directly, 5-language challenges, downgrade/substitution alerts, and scheduled checks.",
     "zh": "基于 Dubias (lmfpd-sdk) 的模型指纹检测页：直选 Magpie 提供商与模型、5 语种数字挑战、同家族降级/跨家族替换告警与后台定时体检。"
