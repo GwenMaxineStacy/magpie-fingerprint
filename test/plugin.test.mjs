@@ -572,10 +572,46 @@ describe("loopback server security, SSE & scheduler", () => {
       headers: { [TOKEN_HEADER]: tok },
     });
     expect(res.status).toBe(200);
+    const health = await res.json();
+    expect(health.portFallback).toBe(false);
+    expect(health.license).toBe("MIT");
+    const iconRes = await localFetch(`http://127.0.0.1:${testPort}/icon.svg`);
+    expect(iconRes.status).toBe(200);
+    expect(iconRes.headers.get("content-type")).toContain("image/svg+xml");
     // Calling server() again with same port is idempotent
     await pluginEntry.server({}, { port: testPort, dataDir: dir });
     expect(pluginInternal.getToken()).toBe(tok);
     pluginInternal.stop();
     expect(pluginInternal.getPort()).toBeNull();
+  });
+
+  test("plugin index.mjs falls back automatically when requested port is occupied", async () => {
+    const dir = makeTempDir();
+    const blocker = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch() {
+        return new Response("occupied");
+      },
+    });
+    try {
+      const busyPort = blocker.port;
+      await pluginEntry.server({}, { port: busyPort, dataDir: dir, _retryDelaysMs: [10] });
+      const actualPort = pluginInternal.getPort();
+      expect(actualPort).toBeGreaterThan(0);
+      expect(actualPort).not.toBe(busyPort);
+      const tok = pluginInternal.getToken();
+      const res = await localFetch(`http://127.0.0.1:${actualPort}/api/health`, {
+        headers: { [TOKEN_HEADER]: tok },
+      });
+      expect(res.status).toBe(200);
+      const health = await res.json();
+      expect(health.portFallback).toBe(true);
+      expect(health.requestedPort).toBe(busyPort);
+      expect(health.port).toBe(actualPort);
+    } finally {
+      pluginInternal.stop();
+      blocker.stop(true);
+    }
   });
 });

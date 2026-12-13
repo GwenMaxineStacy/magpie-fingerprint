@@ -272,6 +272,40 @@
       </div>
       <div id="history-list" class="list-stack"></div>
     </section>
+
+    <!-- Plugin Info & Quick Links Bar -->
+    <footer class="plugin-footer" aria-label="Plugin Info">
+      <div class="plugin-meta-grid">
+        <div class="meta-cell">
+          <span class="meta-label" data-t="metaVersion">版本</span>
+          <strong id="meta-version">v0.3.0</strong>
+        </div>
+        <div class="meta-cell">
+          <span class="meta-label" data-t="metaLicense">许可证</span>
+          <strong id="meta-license">MIT</strong>
+        </div>
+        <div class="meta-cell">
+          <span class="meta-label" data-t="metaServicePort">服务端口</span>
+          <strong id="meta-port">3481</strong>
+        </div>
+        <div class="meta-cell">
+          <span class="meta-label" data-t="metaLastCheck">上次检查</span>
+          <div class="meta-check-row">
+            <span id="meta-checked-at" data-t="metaNotChecked">未检查</span>
+            <button id="btn-check-update" class="link-btn" type="button" data-t="checkUpdate">检查</button>
+          </div>
+        </div>
+      </div>
+      <div class="plugin-pill-links">
+        <a id="link-npm" class="pill-link" href="https://www.npmjs.com/package/magpie-fingerprint" target="_blank" rel="noopener noreferrer">
+          <span>npm</span><span aria-hidden="true">↗</span>
+        </a>
+        <a id="link-source" class="pill-link" href="https://github.com/MyRemme/magpie-fingerprint" target="_blank" rel="noopener noreferrer">
+          <span data-t="sourceCode">源码</span><span aria-hidden="true">↗</span>
+        </a>
+        <span id="meta-update-status" class="meta-update-status" hidden></span>
+      </div>
+    </footer>
   </main>
 
   <!-- Bank & Notification Settings Dialog -->

@@ -118,6 +118,19 @@
       testToast: "测试桌面通知",
       toastEnabledLabel: "检出疑似降级、跨家族替换或非模型输出时发送 Windows 桌面通知（Toast）",
       prefsFootNote: "在线失败时会自动无感回退本地缓存，不阻断检测。",
+      metaVersion: "版本",
+      metaLicense: "许可证",
+      metaServicePort: "服务端口",
+      metaLastCheck: "上次检查",
+      metaNotChecked: "未检查",
+      checkUpdate: "检查",
+      checkingUpdate: "检查中…",
+      sourceCode: "源码",
+      updateLatest: "已是最新版本",
+      updateFound: "发现新版本：",
+      updateNotOnNpm: "尚未发布至 npm（已核对 GitHub）",
+      updateFailed: "检查更新失败",
+      portFallbackTag: "（冲突已自动回退）",
       targetDialogSub: "支持直接选择 Magpie 已接入提供商（免配密钥）或配置外部接口。",
       credMode: "密钥方式",
       envVarName: "环境变量名",
@@ -226,6 +239,19 @@
       testToast: "Test Toast",
       toastEnabledLabel: "Send Windows desktop Toast when downgrade or substitution is detected",
       prefsFootNote: "Offline fallback keeps detection working seamlessly without network.",
+      metaVersion: "Version",
+      metaLicense: "License",
+      metaServicePort: "Service Port",
+      metaLastCheck: "Last Check",
+      metaNotChecked: "Never",
+      checkUpdate: "Check",
+      checkingUpdate: "Checking…",
+      sourceCode: "Source",
+      updateLatest: "Up to date",
+      updateFound: "Update available: ",
+      updateNotOnNpm: "Not published on npm yet (checked GitHub)",
+      updateFailed: "Update check failed",
+      portFallbackTag: " (auto-fallback)",
       targetDialogSub: "Pick a connected Magpie provider directly (no key needed) or add an external API.",
       credMode: "Credential Mode",
       envVarName: "Environment Variable",
@@ -1690,6 +1716,7 @@
       favorites = new Set(healthState.favorites || []);
       updateAnomalyBadge(healthState.unreadAnomalies || 0);
       updateBankStatusPill(healthState.detector);
+      renderPluginMeta(healthState);
 
       const [, snap] = await Promise.all([loadMagpieCatalog(), apiFetch("/api/jobs/current")]);
       if (snap.manualJob) renderManualJob(snap.manualJob);
@@ -1699,4 +1726,63 @@
       showMsg(err.message, "danger");
     }
   })();
+
+  function renderPluginMeta(h) {
+    if (!h) return;
+    const verEl = $("meta-version");
+    const licEl = $("meta-license");
+    const portEl = $("meta-port");
+    const npmLink = $("link-npm");
+    const srcLink = $("link-source");
+    if (verEl && h.version) verEl.textContent = `v${h.version}`;
+    if (licEl && h.license) licEl.textContent = h.license;
+    if (portEl && h.port) {
+      portEl.textContent = h.portFallback ? `${h.port}${t("portFallbackTag")}` : String(h.port);
+      portEl.classList.toggle("warn", Boolean(h.portFallback));
+    }
+    if (npmLink && h.npmUrl) npmLink.href = h.npmUrl;
+    if (srcLink && h.repoUrl) srcLink.href = h.repoUrl;
+  }
+
+  $("btn-check-update")?.addEventListener("click", async () => {
+    const btn = $("btn-check-update");
+    const checkedEl = $("meta-checked-at");
+    const statusEl = $("meta-update-status");
+    btn.disabled = true;
+    btn.textContent = t("checkingUpdate");
+    try {
+      const info = await apiFetch("/api/update-check");
+      const dt = info.checkedAt ? new Date(info.checkedAt) : new Date();
+      if (checkedEl) {
+        checkedEl.textContent = dt.toLocaleString(lang === "zh" ? "zh-CN" : "en-US", {
+          month: "2-digit",
+          day: "2-digit",
+          hour: "2-digit",
+          minute: "2-digit",
+        });
+      }
+      if (statusEl) {
+        statusEl.hidden = false;
+        if (info.updateAvailable) {
+          statusEl.className = "meta-update-status warn";
+          statusEl.textContent = `${t("updateFound")}v${info.latestVersion}`;
+        } else if (!info.npmPublished && info.source === "github") {
+          statusEl.className = "meta-update-status";
+          statusEl.textContent = `${t("updateLatest")} · ${t("updateNotOnNpm")}`;
+        } else {
+          statusEl.className = "meta-update-status ok";
+          statusEl.textContent = `${t("updateLatest")} (v${info.latestVersion})`;
+        }
+      }
+    } catch {
+      if (statusEl) {
+        statusEl.hidden = false;
+        statusEl.className = "meta-update-status warn";
+        statusEl.textContent = t("updateFailed");
+      }
+    } finally {
+      btn.disabled = false;
+      btn.textContent = t("checkUpdate");
+    }
+  });
 })();

@@ -16,6 +16,8 @@
       portLabel: "回环端口（1024–65535，默认 3481）",
       gatewayLabel: "Magpie 网关地址（默认 http://127.0.0.1:3425）",
       saveOptions: "保存设置",
+      randomPort: "端口被占？随机换一个",
+      sourceCode: "源码",
       noticeHeading: "说明",
       noticeText: "结果是基于 Dubias 参考库的封闭集合统计排序，不是模型身份证明。仅支持桌面端 / 本机浏览器回环访问，不拦截 Agent 日常流量。",
       invalidPort: "端口必须是 1024–65535 的整数。",
@@ -36,6 +38,8 @@
       portLabel: "Loopback port (1024–65535, default 3481)",
       gatewayLabel: "Magpie gateway URL (default http://127.0.0.1:3425)",
       saveOptions: "Save Settings",
+      randomPort: "Port busy? Pick random",
+      sourceCode: "Source",
       noticeHeading: "Note",
       noticeText: "Results are closed-set rankings within the Dubias reference bank, not identity proof. Loopback access works on desktop/local browser only.",
       invalidPort: "Port must be an integer between 1024 and 65535.",
@@ -185,6 +189,11 @@
 
   $("settings-form").addEventListener("submit", (e) => e.preventDefault());
   $("save-options").addEventListener("click", saveOptions);
+  $("random-port")?.addEventListener("click", async () => {
+    const nextPort = 34000 + Math.floor(Math.random() * 15000);
+    $("port-input").value = String(nextPort);
+    await saveOptions();
+  });
 
   (async () => {
     try {

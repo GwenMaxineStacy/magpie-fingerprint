@@ -26,6 +26,9 @@
     "llm"
   ],
   "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
   "author": "MyRemme",
   "repository": {
     "type": "git",
