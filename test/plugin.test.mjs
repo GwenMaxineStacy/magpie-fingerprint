@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildRequest } from "lmfpd-sdk";
@@ -663,5 +663,145 @@ describe("loopback server security, SSE & scheduler", () => {
       jobs.stopAll();
       server.stop();
     }
+  });
+});
+
+function loadShellApp({ fetchImpl, onNavigate }) {
+  const listeners = new Map();
+  const elements = new Map();
+  const makeEl = (id) => {
+    const el = {
+      id,
+      value: "",
+      textContent: "",
+      hidden: true,
+      disabled: false,
+      dataset: {},
+      _listeners: new Map(),
+      addEventListener(type, fn) {
+        if (!this._listeners.has(type)) this._listeners.set(type, new Set());
+        this._listeners.get(type).add(fn);
+      },
+      async trigger(type, ev = {}) {
+        for (const fn of this._listeners.get(type) || []) {
+          await fn(ev);
+        }
+      },
+    };
+    elements.set(id, el);
+    return el;
+  };
+  for (const id of [
+    "open-workbench",
+    "port-input",
+    "gateway-input",
+    "save-options",
+    "random-port",
+    "settings-form",
+    "service-url",
+    "gateway-url",
+    "provider-summary",
+    "status",
+  ]) {
+    makeEl(id);
+  }
+
+  const documentMock = {
+    documentElement: { lang: "en" },
+    getElementById: (id) => elements.get(id) || makeEl(id),
+    querySelectorAll: () => [],
+    addEventListener(type, fn) {
+      if (!listeners.has(type)) listeners.set(type, new Set());
+      listeners.get(type).add(fn);
+    },
+    removeEventListener(type, fn) {
+      listeners.get(type)?.delete(fn);
+    },
+    dispatchEvent(type, ev) {
+      for (const fn of [...(listeners.get(type) || [])]) {
+        fn(ev);
+      }
+    },
+  };
+
+  const magpieMock = {
+    ready: Promise.resolve({ lang: "en", dark: false }),
+    options: { get: async () => ({ port: 43881 }) },
+    read: async () => [],
+  };
+  const windowMock = { magpie: magpieMock };
+  const locationMock = {
+    search: "?settings=1",
+    href: "http://localhost/",
+    assign: (href) => onNavigate?.(href),
+  };
+
+  const code = readFileSync(join(import.meta.dir, "..", "page", "app.js"), "utf8");
+  const run = new Function(
+    "window",
+    "document",
+    "location",
+    "navigator",
+    "performance",
+    "getComputedStyle",
+    "fetch",
+    "magpie",
+    code,
+  );
+  run(
+    windowMock,
+    documentMock,
+    locationMock,
+    { language: "en" },
+    { getEntriesByType: () => [] },
+    () => ({ getPropertyValue: () => "" }),
+    fetchImpl,
+    magpieMock,
+  );
+
+  return {
+    elements,
+    documentMock,
+    clickOpen: () => elements.get("open-workbench").trigger("click"),
+  };
+}
+
+describe("shell page preflight verification", () => {
+  test("navigates to /workbench when fetch rejects before async securitypolicyviolation macrotask", async () => {
+    const navigated = [];
+    let app;
+    app = loadShellApp({
+      onNavigate: (href) => navigated.push(href),
+      fetchImpl: () => {
+        setTimeout(() => {
+          app.documentMock.dispatchEvent("securitypolicyviolation", {
+            effectiveDirective: "connect-src",
+            violatedDirective: "connect-src 'none'",
+          });
+        }, 0);
+        return Promise.reject(new TypeError("Failed to fetch"));
+      },
+    });
+
+    await new Promise((r) => setTimeout(r, 10));
+    await app.clickOpen();
+
+    expect(navigated.length).toBe(1);
+    expect(navigated[0]).toStartWith("http://127.0.0.1:43881/workbench");
+    expect(app.elements.get("status").dataset.error).not.toBe("true");
+  });
+
+  test("shows serviceNotRunning when fetch rejects without any CSP violation event", async () => {
+    const navigated = [];
+    const app = loadShellApp({
+      onNavigate: (href) => navigated.push(href),
+      fetchImpl: () => Promise.reject(new TypeError("Failed to fetch")),
+    });
+
+    await new Promise((r) => setTimeout(r, 10));
+    await app.clickOpen();
+
+    expect(navigated.length).toBe(0);
+    expect(app.elements.get("status").dataset.error).toBe("true");
   });
 });

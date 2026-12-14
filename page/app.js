@@ -144,9 +144,15 @@
    */
   async function verifyPluginService(baseUrl) {
     let cspBlocked = false;
+    let resolveCsp;
+    const cspSeen = new Promise((r) => {
+      resolveCsp = r;
+    });
     const onViolation = (ev) => {
-      if (String(ev.violatedDirective || ev.effectiveDirective || "").includes("connect-src")) {
+      const dir = String(ev.effectiveDirective || ev.violatedDirective || "");
+      if (dir.includes("connect-src") || dir.includes("default-src")) {
         cspBlocked = true;
+        resolveCsp();
       }
     };
     document.addEventListener("securitypolicyviolation", onViolation);
@@ -165,6 +171,16 @@
       }
       return { status: "other" };
     } catch {
+      if (!cspBlocked) {
+        let waitTimer;
+        await Promise.race([
+          cspSeen,
+          new Promise((r) => {
+            waitTimer = setTimeout(r, 50);
+          }),
+        ]);
+        clearTimeout(waitTimer);
+      }
       return { status: cspBlocked ? "csp_blocked" : "unreachable" };
     } finally {
       clearTimeout(timer);
